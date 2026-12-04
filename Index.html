@@ -1,0 +1,1780 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rekap Harian & Bulanan - Catatan Teknis & Kerja</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        brand: {
+                            50: '#ecfdf5',
+                            100: '#d1fae5',
+                            500: '#10b981',
+                            600: '#059669',
+                            700: '#047857',
+                            900: '#064e3b',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- Vue 3 CDN -->
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <!-- Lucide Icons CDN -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Font Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        [v-cloak] { display: none; }
+        @media print {
+            .no-print { display: none !important; }
+            .print-only { display: block !important; }
+            body { background: white !important; color: black !important; }
+            .print-card { border: 1px solid #ccc !important; box-shadow: none !important; page-break-inside: avoid; }
+        }
+        .print-only { display: none; }
+    </style>
+</head>
+<body class="bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100 min-h-screen transition-colors duration-200">
+    <div id="app" v-cloak class="min-h-screen flex flex-col">
+        
+        <!-- Toast Notification -->
+        <transition name="fade">
+            <div v-if="toast.show" class="fixed bottom-5 right-5 z-50 flex items-center gap-3 px-4 py-3 rounded-xl shadow-lg bg-emerald-600 text-white border border-emerald-500 animate-bounce">
+                <i data-lucide="check-circle" class="w-5 h-5"></i>
+                <span class="text-sm font-medium">{{ toast.message }}</span>
+            </div>
+        </transition>
+
+        <!-- MODAL: KELOLA TEMPAT KERJA / PERUSAHAAN -->
+        <div v-if="showCompanyModal" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4 no-print">
+            <div class="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-xl max-w-lg w-full overflow-hidden flex flex-col max-h-[90vh]">
+                <div class="p-5 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between">
+                    <div class="flex items-center gap-2.5">
+                        <div class="w-9 h-9 rounded-xl bg-emerald-100 dark:bg-emerald-950 text-emerald-600 flex items-center justify-center">
+                            <i data-lucide="building-2" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                            <h3 class="font-bold text-base text-slate-900 dark:text-white">Kelola Tempat Kerja & Karir</h3>
+                            <p class="text-xs text-slate-500">Pisahkan jurnal teknis tiap perusahaan yang pernah & sedang kamu jalani</p>
+                        </div>
+                    </div>
+                    <button @click="closeCompanyModal" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+                </div>
+
+                <div class="p-5 overflow-y-auto space-y-5">
+                    <!-- Form Tambah / Edit Perusahaan -->
+                    <form @submit.prevent="saveCompany" class="p-4 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 space-y-3">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-bold text-slate-700 dark:text-slate-200">
+                                {{ editingCompanyId ? 'Edit Tempat Kerja' : '+ Tambah Tempat Kerja Baru' }}
+                            </span>
+                            <button v-if="editingCompanyId" type="button" @click="resetCompanyForm" class="text-[11px] text-slate-400 hover:underline">Batal Edit</button>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-[11px] font-medium text-slate-500 mb-1">Nama Perusahaan / Tempat</label>
+                                <input type="text" v-model="companyForm.name" placeholder="Contoh: PT Maju Jaya / Startup X" required
+                                       class="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-medium text-slate-500 mb-1">Role / Posisi</label>
+                                <input type="text" v-model="companyForm.role" placeholder="Contoh: Production & IT Ops"
+                                       class="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-[11px] font-medium text-slate-500 mb-1">Periode Kerja</label>
+                                <input type="text" v-model="companyForm.period" placeholder="Contoh: Agu 2026 - Sekarang"
+                                       class="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-medium text-slate-500 mb-1">Warna Label</label>
+                                <div class="flex items-center gap-2 pt-1">
+                                    <button v-for="col in companyColorOptions" :key="col.id" type="button"
+                                            @click="companyForm.color = col.id"
+                                            :class="[col.dotClass, companyForm.color === col.id ? 'ring-2 ring-offset-2 ring-slate-400 dark:ring-offset-slate-900 scale-110' : 'opacity-70 hover:opacity-100']"
+                                            class="w-5 h-5 rounded-full transition">
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center justify-between pt-1">
+                            <label class="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
+                                <input type="checkbox" v-model="companyForm.isCurrent" class="rounded text-emerald-600">
+                                <span>Tandai sebagai tempat kerja aktif saat ini</span>
+                            </label>
+                            <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-xs transition">
+                                {{ editingCompanyId ? 'Simpan' : 'Tambah' }}
+                            </button>
+                        </div>
+                    </form>
+
+                    <!-- Daftar Perusahaan Tersimpan -->
+                    <div class="space-y-2">
+                        <h4 class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Daftar Riwayat Tempat Kerja ({{ companies.length }})</h4>
+                        <div v-for="comp in companies" :key="comp.id"
+                             class="p-3 rounded-xl border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-3 bg-white dark:bg-slate-800/80">
+                            <div class="flex items-start gap-2.5">
+                                <span class="w-3 h-3 rounded-full mt-1 shrink-0" :class="getCompanyColorObj(comp.color).dotClass"></span>
+                                <div>
+                                    <div class="flex items-center gap-2 flex-wrap">
+                                        <span class="font-bold text-xs text-slate-900 dark:text-white">{{ comp.name }}</span>
+                                        <span v-if="comp.isCurrent" class="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">Aktif</span>
+                                    </div>
+                                    <p class="text-[11px] text-slate-500">
+                                        {{ comp.role || 'Tanpa keterangan role' }} <span v-if="comp.period">• {{ comp.period }}</span>
+                                    </p>
+                                    <p class="text-[10px] text-slate-400 mt-0.5">
+                                        {{ getCompanyNoteCount(comp.id) }} catatan tersimpan
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div class="flex items-center gap-1 shrink-0">
+                                <button @click="selectCompanyAndClose(comp.id)" class="px-2 py-1 rounded-lg text-[11px] font-medium bg-slate-100 dark:bg-slate-700 hover:bg-emerald-600 hover:text-white transition">
+                                    Pilih
+                                </button>
+                                <button @click="editCompany(comp)" class="p-1.5 rounded-lg text-slate-400 hover:text-emerald-600 hover:bg-slate-100 dark:hover:bg-slate-700" title="Edit">
+                                    <i data-lucide="edit-2" class="w-3.5 h-3.5"></i>
+                                </button>
+                                <button v-if="companies.length > 1" @click="deleteCompany(comp.id)" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-slate-100 dark:hover:bg-slate-700" title="Hapus">
+                                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Navbar / Header -->
+        <header class="bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 sticky top-0 z-30 no-print">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                <div class="flex items-center justify-between h-16 gap-2">
+                    <!-- Logo & Title -->
+                    <div class="flex items-center gap-3 min-w-0">
+                        <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-500 flex items-center justify-center text-white shadow-md shadow-emerald-500/20 shrink-0">
+                            <i data-lucide="notebook-pen" class="w-5 h-5"></i>
+                        </div>
+                        <div class="truncate">
+                            <h1 class="font-bold text-base sm:text-lg leading-tight text-slate-900 dark:text-white truncate">Jurnal Production & Log Teknis</h1>
+                            <p class="text-xs text-slate-500 dark:text-slate-400 hidden sm:block">Rekap Harian, Pembelajaran & Solusi Masalah</p>
+                        </div>
+                    </div>
+
+                    <!-- Right Controls -->
+                    <div class="flex items-center gap-2 shrink-0">
+                        <!-- WORKSPACE / COMPANY SWITCHER -->
+                        <div class="flex items-center gap-1 bg-slate-100 dark:bg-slate-700/80 p-1 rounded-xl border border-slate-200 dark:border-slate-600">
+                            <div class="flex items-center gap-1.5 pl-2">
+                                <span class="w-2 h-2 rounded-full shrink-0" :class="activeCompanyColorDot"></span>
+                                <select v-model="activeCompanyId" class="bg-transparent text-xs font-semibold text-slate-800 dark:text-slate-100 focus:outline-none pr-1 max-w-[140px] sm:max-w-[200px] truncate cursor-pointer">
+                                    <option value="all" class="bg-white dark:bg-slate-800 text-slate-900 dark:text-white">🌐 Semua Tempat Kerja</option>
+                                    <option v-for="c in companies" :key="c.id" :value="c.id" class="bg-white dark:bg-slate-800 text-slate-900 dark:text-white">
+                                        {{ c.name }} {{ c.isCurrent ? '(Aktif)' : '' }}
+                                    </option>
+                                </select>
+                            </div>
+                            <button @click="openCompanyModal" class="p-1.5 rounded-lg bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-emerald-600 shadow-xs transition" title="Kelola / Tambah Tempat Kerja">
+                                <i data-lucide="building-2" class="w-3.5 h-3.5"></i>
+                            </button>
+                        </div>
+
+                        <!-- Persistence Badge -->
+                        <div class="hidden xl:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-700 dark:text-emerald-300 font-medium" :title="storageStatusTooltip">
+                            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                            <span>{{ storageStatusLabel }}</span>
+                        </div>
+                        <!-- Quick Backup Button -->
+                        <button @click="downloadJsonBackup" class="hidden md:flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-xl text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 transition" title="Unduh Backup Data (.JSON)">
+                            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                            Backup
+                        </button>
+                        <!-- Theme Toggle -->
+                        <button @click="toggleDarkMode" class="p-2 rounded-xl bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-600 transition" title="Ubah Tema">
+                            <i :data-lucide="isDarkMode ? 'sun' : 'moon'" class="w-5 h-5"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- ACTIVE WORKSPACE CONTEXT BANNER -->
+        <div class="bg-white/70 dark:bg-slate-800/50 border-b border-slate-200/80 dark:border-slate-700/80 no-print">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div class="flex items-center gap-2">
+                    <span class="px-2 py-0.5 rounded-md font-semibold text-[11px]" :class="activeCompanyBadgeClass">
+                        {{ activeCompanyObj ? activeCompanyObj.name : 'Semua Riwayat Perusahaan' }}
+                    </span>
+                    <span v-if="activeCompanyObj && activeCompanyObj.role" class="text-slate-600 dark:text-slate-300 font-medium">
+                        • {{ activeCompanyObj.role }}
+                    </span>
+                    <span v-if="activeCompanyObj && activeCompanyObj.period" class="text-slate-400">
+                        ({{ activeCompanyObj.period }})
+                    </span>
+                    <span v-if="!activeCompanyObj" class="text-slate-500">
+                        Menampilkan gabungan catatan dari {{ companies.length }} tempat kerja
+                    </span>
+                </div>
+
+                <button @click="openCompanyModal" class="text-emerald-600 dark:text-emerald-400 hover:underline font-medium flex items-center gap-1">
+                    <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                    Tambah / Kelola Perusahaan
+                </button>
+            </div>
+        </div>
+
+        <!-- Main Content Layout -->
+        <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col gap-6">
+
+            <!-- STATS OVERVIEW CARDS (No Print) -->
+            <section class="grid grid-cols-2 md:grid-cols-4 gap-4 no-print">
+                <div class="bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm flex items-center gap-4">
+                    <div class="w-12 h-12 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                        <i data-lucide="calendar" class="w-6 h-6"></i>
+                    </div>
+                    <div>
+                        <p class="text-xs text-slate-500 dark:text-slate-400 font-medium">Bulan Ini ({{ currentMonthLabel }})</p>
+                        <h3 class="text-2xl font-bold text-slate-900 dark:text-white">{{ stats.totalThisMonth }} <span class="text-xs font-normal text-slate-400">catatan</span></h3>
+                    </div>
+                </div>
+
+                <div class="bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm flex items-center gap-4">
+                    <div class="w-12 h-12 rounded-xl bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                        <i data-lucide="star" class="w-6 h-6"></i>
+                    </div>
+                    <div>
+                        <p class="text-xs text-slate-500 dark:text-slate-400 font-medium">Catatan Penting</p>
+                        <h3 class="text-2xl font-bold text-slate-900 dark:text-white">{{ stats.importantCount }} <span class="text-xs font-normal text-slate-400">item</span></h3>
+                    </div>
+                </div>
+
+                <div class="bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm flex items-center gap-4">
+                    <div class="w-12 h-12 rounded-xl bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+                        <i data-lucide="activity" class="w-6 h-6"></i>
+                    </div>
+                    <div>
+                        <p class="text-xs text-slate-500 dark:text-slate-400 font-medium">Hari Aktif Mencatat</p>
+                        <h3 class="text-2xl font-bold text-slate-900 dark:text-white">{{ stats.activeDays }} <span class="text-xs font-normal text-slate-400">hari</span></h3>
+                    </div>
+                </div>
+
+                <div class="bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm flex items-center gap-4">
+                    <div class="w-12 h-12 rounded-xl bg-purple-50 dark:bg-purple-950/50 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
+                        <i data-lucide="wrench" class="w-6 h-6"></i>
+                    </div>
+                    <div>
+                        <p class="text-xs text-slate-500 dark:text-slate-400 font-medium">Masalah & Solusi</p>
+                        <h3 class="text-2xl font-bold text-slate-900 dark:text-white">{{ stats.problemSolutionCount }} <span class="text-xs font-normal text-slate-400">kasus</span></h3>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB NAVIGATION (No Print) -->
+            <div class="flex border-b border-slate-200 dark:border-slate-700 gap-2 no-print overflow-x-auto">
+                <button @click="activeTab = 'harian'" 
+                        :class="activeTab === 'harian' ? 'border-emerald-600 text-emerald-600 dark:text-emerald-400 font-semibold' : 'border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'"
+                        class="flex items-center gap-2 py-3 px-4 border-b-2 text-sm transition whitespace-nowrap">
+                    <i data-lucide="list-todo" class="w-4 h-4"></i>
+                    Rekap Harian
+                </button>
+                <button @click="activeTab = 'bulanan'" 
+                        :class="activeTab === 'bulanan' ? 'border-emerald-600 text-emerald-600 dark:text-emerald-400 font-semibold' : 'border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'"
+                        class="flex items-center gap-2 py-3 px-4 border-b-2 text-sm transition whitespace-nowrap">
+                    <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
+                    Rekap Bulanan & Evaluasi
+                </button>
+                <button @click="activeTab = 'export'" 
+                        :class="activeTab === 'export' ? 'border-emerald-600 text-emerald-600 dark:text-emerald-400 font-semibold' : 'border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'"
+                        class="flex items-center gap-2 py-3 px-4 border-b-2 text-sm transition whitespace-nowrap">
+                    <i data-lucide="hard-drive-download" class="w-4 h-4"></i>
+                    Ekspor, Backup & Cetak
+                </button>
+            </div>
+
+            <!-- TAB 1: REKAP HARIAN -->
+            <div v-if="activeTab === 'harian'" class="grid grid-cols-1 lg:grid-cols-12 gap-6 no-print">
+                <!-- FORM INPUT / EDIT (5 cols on lg) -->
+                <div class="lg:col-span-5 bg-white dark:bg-slate-800 p-5 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm h-fit">
+                    <div class="flex items-center justify-between mb-4">
+                        <h2 class="font-bold text-base flex items-center gap-2 text-slate-900 dark:text-white">
+                            <i :data-lucide="isEditing ? 'pencil' : 'plus-circle'" class="w-5 h-5 text-emerald-600"></i>
+                            {{ isEditing ? 'Edit Catatan' : 'Tambah Catatan Baru' }}
+                        </h2>
+                        <button v-if="isEditing" @click="cancelEdit" class="text-xs text-slate-500 hover:underline">
+                            Batal Edit
+                        </button>
+                    </div>
+
+                    <form @submit.prevent="saveNote" class="space-y-4">
+                        <!-- Tempat Kerja / Perusahaan -->
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Tempat Kerja / Perusahaan</label>
+                            <select v-model="form.companyId" required 
+                                    class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                                <option v-for="c in companies" :key="c.id" :value="c.id">
+                                    {{ c.name }} {{ c.role ? `(${c.role})` : '' }}
+                                </option>
+                            </select>
+                        </div>
+
+                        <!-- Tanggal & Kategori -->
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Tanggal</label>
+                                <input type="date" v-model="form.date" required 
+                                       class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Kategori</label>
+                                <select v-model="form.category" required 
+                                        class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                                    <option value="Pekerjaan/Teknis">Pekerjaan / Teknis</option>
+                                    <option value="Pembelajaran">Pembelajaran Baru</option>
+                                    <option value="Masalah & Solusi">Masalah & Solusi</option>
+                                    <option value="Penting/Highlight">Penting / Highlight</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- Judul Catatan -->
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Judul Catatan</label>
+                            <input type="text" v-model="form.title" placeholder="Contoh: Migrasi Monitoring Zabbix ke Grafana" required 
+                                   class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                        </div>
+
+                        <!-- Status & Prioritas -->
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Status / Prioritas</label>
+                            <div class="grid grid-cols-3 gap-2">
+                                <button type="button" @click="form.priority = 'Selesai'" 
+                                        :class="form.priority === 'Selesai' ? 'bg-emerald-600 text-white font-medium shadow-sm' : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300'"
+                                        class="py-1.5 px-2 rounded-lg text-xs transition text-center">
+                                    Selesai
+                                </button>
+                                <button type="button" @click="form.priority = 'Penting'" 
+                                        :class="form.priority === 'Penting' ? 'bg-amber-500 text-white font-medium shadow-sm' : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300'"
+                                        class="py-1.5 px-2 rounded-lg text-xs transition text-center">
+                                    Penting
+                                </button>
+                                <button type="button" @click="form.priority = 'Perlu Tindak Lanjut'" 
+                                        :class="form.priority === 'Perlu Tindak Lanjut' ? 'bg-blue-600 text-white font-medium shadow-sm' : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300'"
+                                        class="py-1.5 px-2 rounded-lg text-xs transition text-center">
+                                    Tindak Lanjut
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Detail Catatan -->
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Isi / Detail Catatan</label>
+                            <textarea v-model="form.content" rows="4" placeholder="Tuliskan alur, perintah penting, atau penjelasan teknis yang didapatkan..." required
+                                      class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"></textarea>
+                        </div>
+
+                        <!-- Bidang Khusus Solusi (opsional jika Masalah & Solusi) -->
+                        <div v-if="form.category === 'Masalah & Solusi'">
+                            <label class="block text-xs font-medium text-amber-600 dark:text-amber-400 mb-1">Langkah Solusi / Kunci Penanganan</label>
+                            <textarea v-model="form.solution" rows="2" placeholder="Langkah konkrit penyelesaian masalah..."
+                                      class="w-full px-3 py-2 rounded-xl border border-amber-200 dark:border-amber-900/50 bg-amber-50/50 dark:bg-amber-950/20 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"></textarea>
+                        </div>
+
+                        <div class="flex items-center gap-2 pt-2">
+                            <button type="submit" 
+                                    class="flex-1 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-sm shadow-md shadow-emerald-600/20 transition flex items-center justify-center gap-2">
+                                <i data-lucide="check" class="w-4 h-4"></i>
+                                {{ isEditing ? 'Simpan Perubahan' : 'Tambah ke Rekap' }}
+                            </button>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- DAFTAR CATATAN (7 cols on lg) -->
+                <div class="lg:col-span-7 flex flex-col gap-4">
+                    <!-- Filter & Search Bar -->
+                    <div class="bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm flex flex-col sm:flex-row gap-3 items-center justify-between">
+                        <!-- Search -->
+                        <div class="relative w-full sm:w-64">
+                            <i data-lucide="search" class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"></i>
+                            <input type="text" v-model="searchQuery" placeholder="Cari judul atau isi..." 
+                                   class="w-full pl-9 pr-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                        </div>
+
+                        <!-- Filter Kategori & Bulan -->
+                        <div class="flex items-center gap-2 w-full sm:w-auto justify-end">
+                            <select v-model="filterCategory" class="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs focus:outline-none">
+                                <option value="Semua">Semua Kategori</option>
+                                <option value="Pekerjaan/Teknis">Pekerjaan/Teknis</option>
+                                <option value="Pembelajaran">Pembelajaran</option>
+                                <option value="Masalah & Solusi">Masalah & Solusi</option>
+                                <option value="Penting/Highlight">Penting/Highlight</option>
+                            </select>
+
+                            <select v-model="filterMonthYear" class="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs focus:outline-none">
+                                <option value="Semua">Semua Bulan</option>
+                                <option v-for="m in availableMonths" :key="m.value" :value="m.value">{{ m.label }}</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Note List Cards -->
+                    <div v-if="filteredNotes.length === 0" class="bg-white dark:bg-slate-800 p-8 rounded-2xl border border-slate-200 dark:border-slate-700 text-center py-12">
+                        <i data-lucide="inbox" class="w-12 h-12 text-slate-300 dark:text-slate-600 mx-auto mb-3"></i>
+                        <p class="text-sm font-medium text-slate-600 dark:text-slate-400">Belum ada catatan untuk tempat kerja / filter ini</p>
+                        <p class="text-xs text-slate-400 mt-1">Gunakan formulir di sebelah kiri untuk menambah catatan harian baru, atau pilih "Semua Tempat Kerja" di bar atas.</p>
+                    </div>
+
+                    <div v-else class="space-y-3">
+                        <div v-for="note in filteredNotes" :key="note.id" 
+                             class="bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm hover:shadow-md transition flex flex-col gap-3 group">
+                            
+                            <!-- Header Card: Badges + Action Buttons -->
+                            <div class="flex items-start justify-between gap-2">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <!-- Company Badge -->
+                                    <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold flex items-center gap-1" :class="getCompanyBadgeStyle(note.companyId)">
+                                        <i data-lucide="building-2" class="w-3 h-3"></i>
+                                        {{ getCompanyName(note.companyId) }}
+                                    </span>
+                                    <span class="px-2.5 py-0.5 rounded-md text-[11px] font-semibold" :class="getCategoryStyle(note.category)">
+                                        {{ note.category }}
+                                    </span>
+                                    <span class="px-2 py-0.5 rounded-md text-[11px] font-medium" :class="getPriorityStyle(note.priority)">
+                                        {{ note.priority }}
+                                    </span>
+                                    <span class="text-xs text-slate-400 dark:text-slate-500 flex items-center gap-1">
+                                        <i data-lucide="calendar" class="w-3 h-3"></i>
+                                        {{ formatDate(note.date) }}
+                                    </span>
+                                </div>
+
+                                <div class="flex items-center gap-1 opacity-90 sm:opacity-0 group-hover:opacity-100 transition">
+                                    <button @click="editNote(note)" class="p-1.5 rounded-lg text-slate-400 hover:text-emerald-600 hover:bg-slate-100 dark:hover:bg-slate-700" title="Edit">
+                                        <i data-lucide="edit-3" class="w-4 h-4"></i>
+                                    </button>
+                                    <button @click="copyNoteText(note)" class="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-slate-100 dark:hover:bg-slate-700" title="Salin Teks">
+                                        <i data-lucide="copy" class="w-4 h-4"></i>
+                                    </button>
+                                    <button @click="deleteNote(note.id)" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-slate-100 dark:hover:bg-slate-700" title="Hapus">
+                                        <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Title -->
+                            <h3 class="font-bold text-slate-900 dark:text-white text-base leading-snug">
+                                {{ note.title }}
+                            </h3>
+
+                            <!-- Content -->
+                            <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-300 whitespace-pre-line leading-relaxed">
+                                {{ note.content }}
+                            </p>
+
+                            <!-- Solution Highlight Box if available -->
+                            <div v-if="note.solution" class="bg-amber-50 dark:bg-amber-950/30 border-l-4 border-amber-500 p-3 rounded-r-xl text-xs text-amber-900 dark:text-amber-200">
+                                <span class="font-semibold block mb-0.5 flex items-center gap-1">
+                                    <i data-lucide="lightbulb" class="w-3.5 h-3.5"></i> Solusi / Troubleshooting:
+                                </span>
+                                {{ note.solution }}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 2: REKAP BULANAN -->
+            <div v-if="activeTab === 'bulanan'" class="space-y-6 no-print">
+                <!-- Selector Bulan -->
+                <div class="bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-xl bg-emerald-100 dark:bg-emerald-950 text-emerald-600 flex items-center justify-center">
+                            <i data-lucide="calendar-range" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                            <h2 class="font-bold text-slate-900 dark:text-white text-base">
+                                Ringkasan Evaluasi Bulanan — {{ activeCompanyObj ? activeCompanyObj.name : 'Semua Tempat Kerja' }}
+                            </h2>
+                            <p class="text-xs text-slate-500">Pilih periode bulan untuk menganalisis perkembangan dan catatan penting</p>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center gap-2">
+                        <label class="text-xs font-medium text-slate-500">Bulan:</label>
+                        <select v-model="selectedMonthlyPeriod" class="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-sm font-semibold focus:outline-none">
+                            <option v-for="m in availableMonths" :key="m.value" :value="m.value">{{ m.label }}</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Metrics & Distribution Grid -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <!-- Distribution per Category -->
+                    <div class="bg-white dark:bg-slate-800 p-5 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm">
+                        <h3 class="font-bold text-sm text-slate-900 dark:text-white mb-4 flex items-center gap-2">
+                            <i data-lucide="pie-chart" class="w-4 h-4 text-emerald-600"></i>
+                            Distribusi Catatan per Kategori
+                        </h3>
+
+                        <div class="space-y-3">
+                            <div v-for="cat in monthlyStats.categoryBreakdown" :key="cat.name">
+                                <div class="flex justify-between text-xs mb-1">
+                                    <span class="font-medium text-slate-700 dark:text-slate-300">{{ cat.name }}</span>
+                                    <span class="text-slate-500">{{ cat.count }} catatan ({{ cat.percent }}%)</span>
+                                </div>
+                                <div class="w-full bg-slate-100 dark:bg-slate-700 h-2.5 rounded-full overflow-hidden">
+                                    <div class="h-full rounded-full transition-all duration-500" :class="cat.colorClass" :style="{ width: cat.percent + '%' }"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Highlight & Critical Case Box -->
+                    <div class="bg-white dark:bg-slate-800 p-5 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm flex flex-col justify-between">
+                        <div>
+                            <h3 class="font-bold text-sm text-slate-900 dark:text-white mb-3 flex items-center gap-2">
+                                <i data-lucide="award" class="w-4 h-4 text-amber-500"></i>
+                                Pembelajaran & Troubleshooting Utama
+                            </h3>
+                            <p class="text-xs text-slate-500 mb-4">Total {{ monthlyStats.learningsCount }} materi pembelajaran dan {{ monthlyStats.problemCount }} kasus terselesaikan bulan ini.</p>
+                        </div>
+                        
+                        <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700/80">
+                            <span class="text-xs font-semibold text-emerald-600 dark:text-emerald-400 block mb-1">Rangkuman Progres</span>
+                            <p class="text-xs text-slate-600 dark:text-slate-300">
+                                {{ monthlyStats.summaryText }}
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Highlight Notes of the Month -->
+                <div class="bg-white dark:bg-slate-800 p-5 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm">
+                    <h3 class="font-bold text-sm text-slate-900 dark:text-white mb-4 flex items-center gap-2">
+                        <i data-lucide="bookmark" class="w-4 h-4 text-emerald-600"></i>
+                        Daftar Highlight / Catatan Penting Bulan Ini
+                    </h3>
+
+                    <div v-if="monthlyHighlightNotes.length === 0" class="text-center py-6 text-xs text-slate-400">
+                        Tidak ada catatan berlabel 'Penting' atau 'Highlight' pada bulan ini.
+                    </div>
+                    
+                    <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <div v-for="item in monthlyHighlightNotes" :key="item.id" class="p-3 rounded-xl border border-slate-100 dark:border-slate-700/60 bg-slate-50/50 dark:bg-slate-900/40">
+                            <div class="flex items-center justify-between gap-2 mb-1">
+                                <div class="flex items-center gap-1.5">
+                                    <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded" :class="getCompanyBadgeStyle(item.companyId)">
+                                        {{ getCompanyName(item.companyId) }}
+                                    </span>
+                                    <span class="text-[10px] font-semibold px-2 py-0.5 rounded bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
+                                        {{ item.category }}
+                                    </span>
+                                </div>
+                                <span class="text-[10px] text-slate-400">{{ formatDate(item.date) }}</span>
+                            </div>
+                            <h4 class="font-semibold text-xs text-slate-900 dark:text-white mb-1">{{ item.title }}</h4>
+                            <p class="text-xs text-slate-600 dark:text-slate-300 line-clamp-2">{{ item.content }}</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Monthly Evaluation & Self Reflection Editor -->
+                <div class="bg-white dark:bg-slate-800 p-5 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm">
+                    <h3 class="font-bold text-sm text-slate-900 dark:text-white mb-2 flex items-center gap-2">
+                        <i data-lucide="file-signature" class="w-4 h-4 text-emerald-600"></i>
+                        Refleksi & Evaluasi Diri Bulanan ({{ getMonthLabel(selectedMonthlyPeriod) }} • {{ activeCompanyObj ? activeCompanyObj.name : 'Umum / Gabungan' }})
+                    </h3>
+                    <p class="text-xs text-slate-500 mb-3">Tuliskan kesimpulan perkembanganmu di tempat kerja ini, hal yang sudah dipahami, serta target perbaikan untuk bulan berikutnya.</p>
+                    
+                    <textarea v-model="currentEvaluationText" rows="5" 
+                              placeholder="Contoh: Bulan ini aku sudah lebih paham alur monitoring Grafana & query SQL produksi. Target bulan depan: Mempercepat analisis troubleshooting..."
+                              class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 mb-3"></textarea>
+
+                    <button @click="saveMonthlyEvaluation" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-xs shadow-sm transition flex items-center gap-2">
+                        <i data-lucide="save" class="w-3.5 h-3.5"></i>
+                        Simpan Evaluasi Bulanan
+                    </button>
+                </div>
+            </div>
+
+            <!-- TAB 3: EXPORT & CETAK -->
+            <div v-if="activeTab === 'export'" class="space-y-6">
+
+                <!-- SERVER ON-OFF & STORAGE SAFETY INFO BANNER -->
+                <div class="bg-gradient-to-r from-emerald-900 to-teal-900 text-white p-5 rounded-2xl shadow-sm no-print relative overflow-hidden">
+                    <div class="flex items-start gap-3">
+                        <div class="p-2 bg-emerald-700/60 rounded-xl shrink-0">
+                            <i data-lucide="shield-check" class="w-6 h-6 text-emerald-300"></i>
+                        </div>
+                        <div>
+                            <h3 class="font-bold text-base text-white">Data Aman Saat Server ON / OFF</h3>
+                            <p class="text-xs text-emerald-100 mt-1 leading-relaxed">
+                                Seluruh catatan (termasuk pemisahan riwayat tempat kerja) tersimpan ganda di <strong>IndexedDB</strong> & <strong>localStorage</strong> browser kamu. Mematikan atau menghidupkan ulang server lokal <strong>TIDAK akan menghapus data</strong> selama kamu membuka website menggunakan origin (domain/localhost & port) yang sama.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- BACKUP & RESTORE JSON PANEL -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6 no-print">
+                    <!-- 1-Click Backup JSON -->
+                    <div class="bg-white dark:bg-slate-800 p-5 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm flex flex-col justify-between">
+                        <div>
+                            <h3 class="font-bold text-sm text-slate-900 dark:text-white mb-1 flex items-center gap-2">
+                                <i data-lucide="download-cloud" class="w-4 h-4 text-emerald-600"></i>
+                                Backup Data (.JSON)
+                            </h3>
+                            <p class="text-xs text-slate-500 mb-4 leading-relaxed">
+                                Unduh file arsip lengkap berisi seluruh daftar tempat kerja, catatan harian, dan evaluasi bulanan.
+                            </p>
+                        </div>
+                        <button @click="downloadJsonBackup" class="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-xs shadow-sm transition flex items-center justify-center gap-2">
+                            <i data-lucide="file-json" class="w-4 h-4"></i>
+                            Unduh File Backup JSON
+                        </button>
+                    </div>
+
+                    <!-- Restore JSON Backup -->
+                    <div class="bg-white dark:bg-slate-800 p-5 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm flex flex-col justify-between">
+                        <div>
+                            <h3 class="font-bold text-sm text-slate-900 dark:text-white mb-1 flex items-center gap-2">
+                                <i data-lucide="upload-cloud" class="w-4 h-4 text-blue-600"></i>
+                                Restore / Muat File Backup
+                            </h3>
+                            <p class="text-xs text-slate-500 mb-3 leading-relaxed">
+                                Kembalikan atau gabungkan catatan dari file backup <code>.json</code> yang pernah kamu unduh sebelumnya.
+                            </p>
+                            <div class="flex items-center gap-3 mb-3 text-xs text-slate-600 dark:text-slate-300">
+                                <label class="flex items-center gap-1.5 cursor-pointer">
+                                    <input type="radio" v-model="restoreMode" value="merge" class="text-emerald-600">
+                                    <span>Gabungkan (Merge)</span>
+                                </label>
+                                <label class="flex items-center gap-1.5 cursor-pointer">
+                                    <input type="radio" v-model="restoreMode" value="replace" class="text-rose-600">
+                                    <span>Timpa Semua (Replace)</span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div>
+                            <input type="file" ref="fileInput" @change="handleFileUpload" accept=".json,application/json" class="hidden">
+                            <button @click="$refs.fileInput.click()" class="w-full py-2.5 px-4 rounded-xl bg-slate-800 dark:bg-slate-700 hover:bg-slate-900 text-white font-medium text-xs shadow-sm transition flex items-center justify-center gap-2">
+                                <i data-lucide="folder-open" class="w-4 h-4"></i>
+                                Pilih File Backup (.JSON)
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- DIRECT DISK FILE SYNC -->
+                <div class="bg-white dark:bg-slate-800 p-5 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm space-y-4 no-print">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-700/60 pb-3">
+                        <div>
+                            <h3 class="font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2">
+                                <i data-lucide="hard-drive" class="w-4 h-4 text-emerald-600"></i>
+                                Direct Disk Auto-Sync (Simpan Otomatis ke Laptop/PC)
+                            </h3>
+                            <p class="text-xs text-slate-500 mt-0.5">
+                                Hubungkan website langsung ke file <code>catatan-teknis.json</code> di harddisk laptopmu agar setiap perubahan langsung tersimpan otomatis.
+                            </p>
+                        </div>
+                        <div class="shrink-0">
+                            <button v-if="isFileApiSupported && !linkedFileName" @click="connectLocalDiskFile" class="px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-medium text-xs transition flex items-center gap-1.5">
+                                <i data-lucide="link-2" class="w-3.5 h-3.5"></i>
+                                Hubungkan File di PC
+                            </button>
+                            <span v-else-if="linkedFileName" class="px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 font-semibold text-xs flex items-center gap-1.5">
+                                <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i>
+                                Terhubung: {{ linkedFileName }}
+                            </span>
+                            <span v-else class="text-xs text-slate-400 italic">
+                                (Fitur ini didukung di Google Chrome / Edge)
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-col sm:flex-row items-center justify-between gap-3 pt-1">
+                        <div class="flex items-center gap-2 text-xs">
+                            <span class="font-medium text-slate-700 dark:text-slate-300">Status Storage Persisten Browser:</span>
+                            <span class="px-2 py-0.5 rounded text-[11px] font-semibold" :class="isPersistentStorage ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300' : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'">
+                                {{ isPersistentStorage ? 'Persisten / Dikunci Safe' : 'Standar Browser' }}
+                            </span>
+                        </div>
+                        <div class="flex items-center gap-3">
+                            <button v-if="!isPersistentStorage" @click="requestPersistentStorage" class="text-xs text-emerald-600 hover:underline flex items-center gap-1 font-medium">
+                                <i data-lucide="lock" class="w-3 h-3"></i>
+                                Minta Izin Storage Persisten
+                            </button>
+                            <button @click="confirmResetData" class="text-xs text-rose-500 hover:underline flex items-center gap-1 font-medium">
+                                <i data-lucide="rotate-ccw" class="w-3 h-3"></i>
+                                Reset Data Contoh
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Export Controls (No Print) -->
+                <div class="bg-white dark:bg-slate-800 p-5 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm no-print">
+                    <h2 class="font-bold text-base text-slate-900 dark:text-white mb-2 flex items-center gap-2">
+                        <i data-lucide="printer" class="w-5 h-5 text-emerald-600"></i>
+                        Ekspor Markdown & Cetak Dokumen
+                    </h2>
+                    <p class="text-xs text-slate-500 mb-4">Pilih periode rekap yang ingin kamu ekspor ke Markdown atau cetak langsung ke dokumen PDF/Printer (mengikuti filter tempat kerja di navbar).</p>
+
+                    <div class="flex flex-wrap items-center gap-3">
+                        <div>
+                            <label class="text-xs font-medium text-slate-500 block mb-1">Periode Export:</label>
+                            <select v-model="exportPeriod" class="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs font-medium focus:outline-none">
+                                <option value="Semua">Semua Catatan</option>
+                                <option v-for="m in availableMonths" :key="m.value" :value="m.value">Bulan {{ m.label }}</option>
+                            </select>
+                        </div>
+
+                        <div class="flex items-end gap-2 pt-5">
+                            <button @click="copyAsMarkdown" class="px-4 py-2 rounded-xl bg-slate-800 dark:bg-slate-700 hover:bg-slate-900 text-white font-medium text-xs shadow-sm transition flex items-center gap-2">
+                                <i data-lucide="file-code" class="w-4 h-4"></i>
+                                Salin Format Markdown
+                            </button>
+                            <button @click="triggerPrint" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-xs shadow-md shadow-emerald-600/20 transition flex items-center gap-2">
+                                <i data-lucide="printer" class="w-4 h-4"></i>
+                                Cetak / Simpan PDF
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- PREVIEW CONTAINER (Shown on Screen & Printable) -->
+                <div class="bg-white dark:bg-slate-800 p-6 sm:p-8 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm print-card">
+                    <!-- Print Header -->
+                    <div class="border-b border-slate-200 pb-4 mb-6">
+                        <div class="flex justify-between items-start">
+                            <div>
+                                <h1 class="text-xl font-bold text-slate-900 dark:text-white">REKAP CATATAN TEKNIS & LESSON LEARNED</h1>
+                                <p class="text-xs text-slate-600 dark:text-slate-300 font-medium mt-0.5">
+                                    Tempat Kerja: {{ activeCompanyObj ? `${activeCompanyObj.name}${activeCompanyObj.role ? ' (' + activeCompanyObj.role + ')' : ''}` : 'Semua Tempat Kerja' }}
+                                </p>
+                                <p class="text-xs text-slate-500">Periode: {{ exportPeriod === 'Semua' ? 'Keseluruhan Catatan' : getMonthLabel(exportPeriod) }}</p>
+                            </div>
+                            <div class="text-right text-xs text-slate-400">
+                                Dicetak pada: {{ new Date().toLocaleDateString('id-ID') }}
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Monthly Evaluation in Print Preview if month selected -->
+                    <div v-if="exportPeriod !== 'Semua' && getEvaluationForPrint(exportPeriod)" class="mb-6 p-4 rounded-xl bg-emerald-50/60 dark:bg-slate-900/60 border border-emerald-100 dark:border-slate-700">
+                        <h3 class="font-bold text-xs text-emerald-800 dark:text-emerald-400 mb-1">EVALUASI BULANAN:</h3>
+                        <p class="text-xs text-slate-700 dark:text-slate-300 whitespace-pre-line">{{ getEvaluationForPrint(exportPeriod) }}</p>
+                    </div>
+
+                    <!-- Items List -->
+                    <div class="space-y-4">
+                        <div v-if="exportNotesList.length === 0" class="text-center py-6 text-xs text-slate-400">
+                            Tidak ada data catatan untuk filter & periode ini.
+                        </div>
+                        <div v-for="(note, idx) in exportNotesList" :key="note.id" class="border-b border-slate-100 dark:border-slate-700/60 pb-3 last:border-0">
+                            <div class="flex items-center justify-between text-xs mb-1">
+                                <span class="font-semibold text-emerald-600 dark:text-emerald-400">
+                                    #{{ idx + 1 }} | [{{ getCompanyName(note.companyId) }}] • {{ note.category }} ({{ note.priority }})
+                                </span>
+                                <span class="text-slate-400">{{ formatDate(note.date) }}</span>
+                            </div>
+                            <h4 class="font-bold text-sm text-slate-900 dark:text-white mb-1">{{ note.title }}</h4>
+                            <p class="text-xs text-slate-600 dark:text-slate-300 whitespace-pre-line leading-relaxed mb-2">{{ note.content }}</p>
+                            
+                            <div v-if="note.solution" class="bg-amber-50 dark:bg-amber-950/20 p-2 rounded text-xs text-amber-900 dark:text-amber-300">
+                                <strong>Solusi:</strong> {{ note.solution }}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </main>
+
+        <!-- Footer -->
+        <footer class="bg-white dark:bg-slate-800 border-t border-slate-200 dark:border-slate-700 py-4 no-print mt-auto">
+            <div class="max-w-7xl mx-auto px-4 text-center text-xs text-slate-400 dark:text-slate-500">
+                Jurnal Rekap Harian & Bulanan • Multi-Workspace Career Log • Tersimpan secara lokal di browser kamu
+            </div>
+        </footer>
+
+    </div>
+
+    <!-- VUE 3 APPLICATION LOGIC -->
+    <script>
+        const { createApp, ref, computed, watch, onMounted, nextTick } = Vue;
+
+        // INDEXEDDB MANAGER FOR RELIABLE RESILIENT STORAGE
+        const DB_NAME = 'RekapTeknisDB';
+        const DB_VERSION = 1;
+
+        const initIDB = () => {
+            return new Promise((resolve) => {
+                if (!window.indexedDB) { resolve(null); return; }
+                const req = indexedDB.open(DB_NAME, DB_VERSION);
+                req.onupgradeneeded = (e) => {
+                    const db = e.target.result;
+                    if (!db.objectStoreNames.contains('store')) {
+                        db.createObjectStore('store');
+                    }
+                };
+                req.onsuccess = () => resolve(req.result);
+                req.onerror = () => resolve(null);
+            });
+        };
+
+        const saveToIDB = async (key, val) => {
+            try {
+                const db = await initIDB();
+                if (!db) return;
+                const tx = db.transaction('store', 'readwrite');
+                tx.objectStore('store').put(JSON.parse(JSON.stringify(val)), key);
+            } catch (err) {
+                console.warn('IDB write error:', err);
+            }
+        };
+
+        const readFromIDB = async (key) => {
+            try {
+                const db = await initIDB();
+                if (!db) return null;
+                return new Promise((resolve) => {
+                    const tx = db.transaction('store', 'readonly');
+                    const req = tx.objectStore('store').get(key);
+                    req.onsuccess = () => resolve(req.result || null);
+                    req.onerror = () => resolve(null);
+                });
+            } catch (err) {
+                return null;
+            }
+        };
+
+        createApp({
+            setup() {
+                // Default Companies / Workspaces
+                const defaultCompanies = [
+                    {
+                        id: 'comp_startup',
+                        name: 'Kawan Kerja',
+                        role: 'Frontend Developer',
+                        period: 'April 2026 - Juli 2026',
+                        color: 'indigo',
+                        isCurrent: false
+                    },
+                    {
+                        id: 'comp_current',
+                        name: 'PT Bank Rakyat Indonesia (Persero) Tbk - Divisi IT',
+                        role: 'Production & IT Engineer',
+                        period: 'Juli 2026 - Sekarang',
+                        color: 'emerald',
+                        isCurrent: true
+                    }
+                ];
+
+                const companyColorOptions = [
+                    { id: 'emerald', dotClass: 'bg-emerald-500', badgeClass: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300' },
+                    { id: 'indigo', dotClass: 'bg-indigo-500', badgeClass: 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300' },
+                    { id: 'blue', dotClass: 'bg-blue-500', badgeClass: 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300' },
+                    { id: 'amber', dotClass: 'bg-amber-500', badgeClass: 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300' },
+                    { id: 'purple', dotClass: 'bg-purple-500', badgeClass: 'bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-300' },
+                    { id: 'rose', dotClass: 'bg-rose-500', badgeClass: 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300' }
+                ];
+
+                // Initial Sample Notes
+                const defaultNotes = [
+                    {
+                        id: 'sample_1',
+                        isSample: true,
+                        companyId: 'comp_current',
+                        date: '2026-11-01',
+                        title: 'Memahami Alur Prometheus Alerting & Threshold Server',
+                        category: 'Pembelajaran',
+                        priority: 'Selesai',
+                        content: 'Belajar alur alert dari Prometheus ke Alertmanager. Memahami arti status PENDING vs FIRING. Ketika RAM server > 85% selama 5 menit, alert baru masuk ke Slack channel #production-alerts.',
+                        solution: ''
+                    },
+                    {
+                        id: 'sample_2',
+                        isSample: true,
+                        companyId: 'comp_current',
+                        date: '2026-11-03',
+                        title: 'Troubleshooting Container Crash-Loop pada Service Auth',
+                        category: 'Masalah & Solusi',
+                        priority: 'Penting',
+                        content: 'Service Auth mendadak restart berkali-kali setelah deployment jam 10 malam. Penyebab: Konfigurasi ENV DATABASE_URL tidak terbaca karena typo nama variabel di Secrets ConfigMap.',
+                        solution: 'Lakukan kubectl edit configmap auth-config, perbaiki nama variabel, lalu lakukan rollout restart deployment auth-service.'
+                    },
+                    {
+                        id: 'sample_3',
+                        isSample: true,
+                        companyId: 'comp_current',
+                        date: '2026-11-08',
+                        title: 'Membuat Runbook Mandiri untuk Checklist Shift Malam',
+                        category: 'Pekerjaan/Teknis',
+                        priority: 'Selesai',
+                        content: 'Menyusun urutan pengecekan harian: 1. Cek Grafana Dashboard API latency, 2. Cek disk space /var/log di worker-01, 3. Pastikan queue RabbitMQ tidak menumpuk di atas 10.000 message.',
+                        solution: ''
+                    },
+                    {
+                        id: 'sample_4',
+                        isSample: true,
+                        companyId: 'comp_startup',
+                        date: '2026-05-14',
+                        title: 'Optimasi Query N+1 pada Endpoint Listing Produk',
+                        category: 'Masalah & Solusi',
+                        priority: 'Penting',
+                        content: 'Response time API melambat hingga 2.4 detik saat data produk mencapai 10.000 baris akibat query berulang di dalam loop.',
+                        solution: 'Gunakan eager loading / JOIN dan tambahkan composite index pada kolom status dan created_at.'
+                    }
+                ];
+
+                // State Variables
+                const companies = ref([]);
+                const activeCompanyId = ref('comp_current');
+                const showCompanyModal = ref(false);
+                const editingCompanyId = ref(null);
+                const companyForm = ref({
+                    name: '',
+                    role: '',
+                    period: '',
+                    color: 'blue',
+                    isCurrent: true
+                });
+
+                const notes = ref([]);
+                const monthlyEvaluations = ref({});
+                const activeTab = ref('harian');
+                const isDarkMode = ref(false);
+                const searchQuery = ref('');
+                const filterCategory = ref('Semua');
+                const filterMonthYear = ref('Semua');
+                const selectedMonthlyPeriod = ref('2026-11');
+                const exportPeriod = ref('Semua');
+                const isEditing = ref(false);
+                const editingId = ref(null);
+                const restoreMode = ref('merge');
+                const fileInput = ref(null);
+
+                // Storage & Resilience State
+                const isPersistentStorage = ref(false);
+                const isFileApiSupported = ref(typeof window.showSaveFilePicker === 'function');
+                const linkedFileHandle = ref(null);
+                const linkedFileName = ref('');
+
+                // Toast Notification state
+                const toast = ref({ show: false, message: '' });
+
+                const triggerToast = (msg) => {
+                    toast.value.message = msg;
+                    toast.value.show = true;
+                    setTimeout(() => { toast.value.show = false; }, 3500);
+                };
+
+                // Form State
+                const form = ref({
+                    companyId: 'comp_current',
+                    date: new Date().toISOString().split('T')[0],
+                    category: 'Pekerjaan/Teknis',
+                    title: '',
+                    priority: 'Selesai',
+                    content: '',
+                    solution: ''
+                });
+
+                // Sync form default companyId when switching activeCompanyId
+                watch(activeCompanyId, (newVal) => {
+                    if (!isEditing.value) {
+                        if (newVal !== 'all') {
+                            form.value.companyId = newVal;
+                        } else {
+                            const curr = companies.value.find(c => c.isCurrent) || companies.value[0];
+                            if (curr) form.value.companyId = curr.id;
+                        }
+                    }
+                    localStorage.setItem('rekap_active_company', newVal);
+                    nextTick(() => lucide.createIcons());
+                });
+
+                // Load Data from IndexedDB + localStorage Dual Layer
+                const loadStoredData = async () => {
+                    // 1. Load Companies
+                    const idbCompanies = await readFromIDB('rekap_companies');
+                    if (idbCompanies && idbCompanies.length > 0) {
+                        companies.value = idbCompanies;
+                    } else {
+                        const savedComps = localStorage.getItem('rekap_companies_v1');
+                        if (savedComps) {
+                            try { companies.value = JSON.parse(savedComps); } catch(e) { companies.value = defaultCompanies; }
+                        } else {
+                            companies.value = defaultCompanies;
+                        }
+                    }
+
+                    // 2. Load Notes & Migrate legacy notes without companyId
+                    const idbNotes = await readFromIDB('rekap_notes');
+                    let loadedNotes = [];
+                    if (idbNotes && idbNotes.length > 0) {
+                        loadedNotes = idbNotes;
+                    } else {
+                        const savedNotes = localStorage.getItem('rekap_notes_v1');
+                        if (savedNotes) {
+                            try { loadedNotes = JSON.parse(savedNotes); } catch(e) { loadedNotes = defaultNotes; }
+                        } else {
+                            loadedNotes = defaultNotes;
+                        }
+                    }
+
+                    const fallbackCompId = companies.value[0]?.id || 'comp_startup';
+                    notes.value = loadedNotes.map(n => ({
+                        ...n,
+                        companyId: n.companyId || fallbackCompId
+                    }));
+
+                    // 3. Set Active Workspace
+                    const savedActiveComp = localStorage.getItem('rekap_active_company');
+                    if (savedActiveComp && (savedActiveComp === 'all' || companies.value.some(c => c.id === savedActiveComp))) {
+                        activeCompanyId.value = savedActiveComp;
+                    } else {
+                        const currentComp = companies.value.find(c => c.isCurrent) || companies.value[0];
+                        activeCompanyId.value = currentComp ? currentComp.id : 'all';
+                    }
+
+                    if (activeCompanyId.value !== 'all') {
+                        form.value.companyId = activeCompanyId.value;
+                    } else if (companies.value[0]) {
+                        form.value.companyId = companies.value[0].id;
+                    }
+
+                    // 4. Load Monthly Evaluations
+                    const idbEvals = await readFromIDB('rekap_evals');
+                    if (idbEvals) {
+                        monthlyEvaluations.value = idbEvals;
+                    } else {
+                        const savedEvals = localStorage.getItem('rekap_evals_v1');
+                        if (savedEvals) {
+                            try { monthlyEvaluations.value = JSON.parse(savedEvals); } catch(e) { monthlyEvaluations.value = {}; }
+                        }
+                    }
+
+                    // 5. Theme
+                    const savedTheme = localStorage.getItem('rekap_theme');
+                    if (savedTheme === 'dark' || (!savedTheme && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+                        isDarkMode.value = true;
+                        document.documentElement.classList.add('dark');
+                    }
+
+                    checkPersistentStorage();
+                };
+
+                // Persist Writes Dual Sync
+                const persistAllData = async () => {
+                    localStorage.setItem('rekap_companies_v1', JSON.stringify(companies.value));
+                    localStorage.setItem('rekap_notes_v1', JSON.stringify(notes.value));
+                    localStorage.setItem('rekap_evals_v1', JSON.stringify(monthlyEvaluations.value));
+
+                    await saveToIDB('rekap_companies', companies.value);
+                    await saveToIDB('rekap_notes', notes.value);
+                    await saveToIDB('rekap_evals', monthlyEvaluations.value);
+
+                    if (linkedFileHandle.value) {
+                        try {
+                            const writable = await linkedFileHandle.value.createWritable();
+                            const backupPayload = {
+                                version: 2,
+                                exportedAt: new Date().toISOString(),
+                                companies: companies.value,
+                                notes: notes.value,
+                                monthlyEvaluations: monthlyEvaluations.value
+                            };
+                            await writable.write(JSON.stringify(backupPayload, null, 2));
+                            await writable.close();
+                        } catch (e) {
+                            console.warn('File system write error:', e);
+                        }
+                    }
+                };
+
+                watch([companies, notes, monthlyEvaluations], () => { persistAllData(); }, { deep: true });
+
+                // Company / Workspace Management Functions
+                const openCompanyModal = () => {
+                    resetCompanyForm();
+                    showCompanyModal.value = true;
+                    nextTick(() => lucide.createIcons());
+                };
+
+                const closeCompanyModal = () => {
+                    showCompanyModal.value = false;
+                    resetCompanyForm();
+                };
+
+                const resetCompanyForm = () => {
+                    editingCompanyId.value = null;
+                    companyForm.value = {
+                        name: '',
+                        role: '',
+                        period: '',
+                        color: 'blue',
+                        isCurrent: true
+                    };
+                };
+
+                const saveCompany = () => {
+                    if (!companyForm.value.name.trim()) return;
+
+                    if (companyForm.value.isCurrent) {
+                        companies.value.forEach(c => { c.isCurrent = false; });
+                    }
+
+                    if (editingCompanyId.value) {
+                        const idx = companies.value.findIndex(c => c.id === editingCompanyId.value);
+                        if (idx !== -1) {
+                            companies.value[idx] = { ...companyForm.value, id: editingCompanyId.value };
+                            triggerToast('Data tempat kerja diperbarui!');
+                        }
+                    } else {
+                        const newCompId = 'comp_' + Date.now();
+                        companies.value.push({
+                            ...companyForm.value,
+                            id: newCompId
+                        });
+                        activeCompanyId.value = newCompId;
+                        triggerToast(`Tempat kerja "${companyForm.value.name}" ditambahkan!`);
+                    }
+                    resetCompanyForm();
+                    nextTick(() => lucide.createIcons());
+                };
+
+                const editCompany = (comp) => {
+                    editingCompanyId.value = comp.id;
+                    companyForm.value = { ...comp };
+                };
+
+                const deleteCompany = (id) => {
+                    if (companies.value.length <= 1) return;
+                    const count = getCompanyNoteCount(id);
+                    const msg = count > 0
+                        ? `Terdapat ${count} catatan di tempat kerja ini. Hapus tempat kerja? (Catatan akan dipindahkan ke tempat kerja pertama)`
+                        : 'Hapus tempat kerja ini dari daftar?';
+                    if (!confirm(msg)) return;
+
+                    const remaining = companies.value.filter(c => c.id !== id);
+                    const targetFallbackId = remaining[0].id;
+
+                    notes.value.forEach(n => {
+                        if (n.companyId === id) n.companyId = targetFallbackId;
+                    });
+
+                    companies.value = remaining;
+                    if (activeCompanyId.value === id) {
+                        activeCompanyId.value = targetFallbackId;
+                    }
+                    triggerToast('Tempat kerja dihapus');
+                };
+
+                const selectCompanyAndClose = (id) => {
+                    activeCompanyId.value = id;
+                    closeCompanyModal();
+                };
+
+                const getCompanyNoteCount = (compId) => {
+                    return notes.value.filter(n => n.companyId === compId).length;
+                };
+
+                const getCompanyName = (compId) => {
+                    const found = companies.value.find(c => c.id === compId);
+                    return found ? found.name : 'Umum';
+                };
+
+                const getCompanyColorObj = (colorId) => {
+                    return companyColorOptions.find(c => c.id === colorId) || companyColorOptions[0];
+                };
+
+                const getCompanyBadgeStyle = (compId) => {
+                    const found = companies.value.find(c => c.id === compId);
+                    return getCompanyColorObj(found ? found.color : 'emerald').badgeClass;
+                };
+
+                const activeCompanyObj = computed(() => {
+                    if (activeCompanyId.value === 'all') return null;
+                    return companies.value.find(c => c.id === activeCompanyId.value) || null;
+                });
+
+                const activeCompanyColorDot = computed(() => {
+                    if (!activeCompanyObj.value) return 'bg-slate-400';
+                    return getCompanyColorObj(activeCompanyObj.value.color).dotClass;
+                });
+
+                const activeCompanyBadgeClass = computed(() => {
+                    if (!activeCompanyObj.value) return 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200';
+                    return getCompanyColorObj(activeCompanyObj.value.color).badgeClass;
+                });
+
+                // Scoped Notes by Active Company
+                const companyScopedNotes = computed(() => {
+                    if (activeCompanyId.value === 'all') return notes.value;
+                    return notes.value.filter(n => n.companyId === activeCompanyId.value);
+                });
+
+                // Persistent Storage & File Sync
+                const checkPersistentStorage = async () => {
+                    if (navigator.storage && navigator.storage.persisted) {
+                        isPersistentStorage.value = await navigator.storage.persisted();
+                    }
+                };
+
+                const requestPersistentStorage = async () => {
+                    if (navigator.storage && navigator.storage.persist) {
+                        const granted = await navigator.storage.persist();
+                        isPersistentStorage.value = granted;
+                        triggerToast(granted
+                            ? 'Storage Persisten disetujui! Data aman dari pembersihan otomatis browser.'
+                            : 'Browser menggunakan mode storage standar.');
+                    }
+                };
+
+                const connectLocalDiskFile = async () => {
+                    try {
+                        const handle = await window.showSaveFilePicker({
+                            suggestedName: 'catatan-teknis-karir.json',
+                            types: [{
+                                description: 'JSON File',
+                                accept: { 'application/json': ['.json'] },
+                            }],
+                        });
+                        linkedFileHandle.value = handle;
+                        linkedFileName.value = handle.name;
+                        await persistAllData();
+                        triggerToast(`Terhubung ke file lokal: ${handle.name}`);
+                    } catch (err) {}
+                };
+
+                // JSON Backup Download
+                const downloadJsonBackup = () => {
+                    const dataStr = JSON.stringify({
+                        version: 2,
+                        exportedAt: new Date().toISOString(),
+                        companies: companies.value,
+                        notes: notes.value,
+                        monthlyEvaluations: monthlyEvaluations.value
+                    }, null, 2);
+
+                    const blob = new Blob([dataStr], { type: 'application/json' });
+                    const url = URL.createObjectURL(blob);
+                    const link = document.createElement('a');
+                    const dateTag = new Date().toISOString().split('T')[0];
+                    link.href = url;
+                    link.download = `rekap-teknis-backup-${dateTag}.json`;
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                    URL.revokeObjectURL(url);
+
+                    triggerToast('File backup JSON berhasil diunduh!');
+                };
+
+                // JSON Restore Upload (FIXED)
+                const handleFileUpload = (e) => {
+                    const file = e.target.files[0];
+                    if (!file) return;
+
+                    const reader = new FileReader();
+                    reader.onload = async (evt) => {
+                        try {
+                            const rawText = (evt.target.result || '').replace(/^\uFEFF/, '').trim();
+                            const parsed = JSON.parse(rawText);
+
+                            let importedNotes = [];
+                            let importedCompanies = [];
+                            let importedEvals = {};
+
+                            if (Array.isArray(parsed)) {
+                                importedNotes = parsed;
+                            } else if (parsed && typeof parsed === 'object') {
+                                importedNotes = Array.isArray(parsed.notes)
+                                    ? parsed.notes
+                                    : (parsed.data && Array.isArray(parsed.data.notes) ? parsed.data.notes : []);
+                                importedCompanies = Array.isArray(parsed.companies) ? parsed.companies : [];
+                                importedEvals = parsed.monthlyEvaluations || {};
+                            }
+
+                            if (!Array.isArray(importedNotes) || importedNotes.length === 0) {
+                                alert('File JSON terbaca, tetapi tidak ditemukan array catatan (notes) di dalamnya.');
+                                return;
+                            }
+
+                            // Tentukan target workspace default untuk catatan lama yang belum punya companyId
+                            const defaultLegacyCompanyId = companies.value.find(c => c.id === 'comp_startup')?.id
+                                || companies.value[0]?.id
+                                || 'comp_startup';
+
+                            const normalizedImportedNotes = importedNotes.map((n, idx) => ({
+                                id: String(n.id || `imported_${Date.now()}_${idx}`),
+                                companyId: n.companyId || defaultLegacyCompanyId,
+                                date: n.date || new Date().toISOString().split('T')[0],
+                                title: n.title || 'Tanpa Judul',
+                                category: n.category || 'Pekerjaan/Teknis',
+                                priority: n.priority || 'Selesai',
+                                content: n.content || '',
+                                solution: n.solution || ''
+                            }));
+
+                            if (restoreMode.value === 'replace') {
+                                if (importedCompanies.length > 0) {
+                                    companies.value = importedCompanies;
+                                }
+                                notes.value = normalizedImportedNotes;
+                                monthlyEvaluations.value = importedEvals;
+                            } else {
+                                // Jika saat ini hanya berisi sample bawaan, ganti langsung agar tidak tercampur sample
+                                const currentOnlyHasSamples = notes.value.length > 0 && notes.value.every(n => n.isSample || String(n.id).startsWith('sample_'));
+                                if (currentOnlyHasSamples) {
+                                    if (importedCompanies.length > 0) companies.value = importedCompanies;
+                                    notes.value = normalizedImportedNotes;
+                                    monthlyEvaluations.value = { ...importedEvals };
+                                } else {
+                                    // Merge companies
+                                    if (importedCompanies.length > 0) {
+                                        const existingCompIds = new Set(companies.value.map(c => c.id));
+                                        const newComps = importedCompanies.filter(c => !existingCompIds.has(c.id));
+                                        companies.value = [...companies.value, ...newComps];
+                                    }
+
+                                    // Cek duplikat berdasarkan kombinasi title + date + content (bukan hanya id angka '1', '2', dst.)
+                                    const existingSignatures = new Set(
+                                        notes.value.map(n => `${n.date}::${(n.title || '').trim().toLowerCase()}::${(n.content || '').trim().slice(0, 60)}`)
+                                    );
+                                    const existingIds = new Set(notes.value.map(n => String(n.id)));
+
+                                    const addedNotes = [];
+                                    normalizedImportedNotes.forEach((n, idx) => {
+                                        const sig = `${n.date}::${(n.title || '').trim().toLowerCase()}::${(n.content || '').trim().slice(0, 60)}`;
+                                        if (!existingSignatures.has(sig)) {
+                                            const safeId = existingIds.has(String(n.id))
+                                                ? `${n.id}_imp_${Date.now()}_${idx}`
+                                                : String(n.id);
+                                            existingIds.add(safeId);
+                                            existingSignatures.add(sig);
+                                            addedNotes.push({ ...n, id: safeId });
+                                        }
+                                    });
+
+                                    notes.value = [...addedNotes, ...notes.value];
+                                    monthlyEvaluations.value = { ...monthlyEvaluations.value, ...importedEvals };
+                                }
+                            }
+
+                            // Reset filter & tampilkan semua tempat kerja agar catatan hasil restore langsung terlihat
+                            searchQuery.value = '';
+                            filterCategory.value = 'Semua';
+                            filterMonthYear.value = 'Semua';
+                            activeCompanyId.value = 'all';
+
+                            await persistAllData();
+                            triggerToast(`Berhasil memulihkan ${normalizedImportedNotes.length} catatan dari backup!`);
+                        } catch (err) {
+                            alert('Gagal membaca file JSON: ' + err.message);
+                        }
+                    };
+                    reader.readAsText(file);
+                    e.target.value = '';
+                };
+
+                // Toggle Dark Mode
+                const toggleDarkMode = () => {
+                    isDarkMode.value = !isDarkMode.value;
+                    if (isDarkMode.value) {
+                        document.documentElement.classList.add('dark');
+                        localStorage.setItem('rekap_theme', 'dark');
+                    } else {
+                        document.documentElement.classList.remove('dark');
+                        localStorage.setItem('rekap_theme', 'light');
+                    }
+                    nextTick(() => lucide.createIcons());
+                };
+
+                // Form Submission
+                const saveNote = () => {
+                    if (isEditing.value && editingId.value) {
+                        const index = notes.value.findIndex(n => n.id === editingId.value);
+                        if (index !== -1) {
+                            notes.value[index] = { ...form.value, id: editingId.value, isSample: false };
+                            triggerToast('Catatan berhasil diperbarui!');
+                        }
+                    } else {
+                        const newId = Date.now().toString();
+                        notes.value.unshift({ ...form.value, id: newId, isSample: false });
+                        triggerToast('Catatan harian baru tersimpan!');
+                    }
+                    resetForm();
+                };
+
+                const editNote = (note) => {
+                    isEditing.value = true;
+                    editingId.value = note.id;
+                    form.value = { ...note };
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                };
+
+                const cancelEdit = () => { resetForm(); };
+
+                const resetForm = () => {
+                    isEditing.value = false;
+                    editingId.value = null;
+                    const defaultCompId = activeCompanyId.value !== 'all'
+                        ? activeCompanyId.value
+                        : (companies.value.find(c => c.isCurrent)?.id || companies.value[0]?.id || 'comp_current');
+
+                    form.value = {
+                        companyId: defaultCompId,
+                        date: new Date().toISOString().split('T')[0],
+                        category: 'Pekerjaan/Teknis',
+                        title: '',
+                        priority: 'Selesai',
+                        content: '',
+                        solution: ''
+                    };
+                };
+
+                const deleteNote = (id) => {
+                    notes.value = notes.value.filter(n => n.id !== id);
+                    triggerToast('Catatan telah dihapus');
+                };
+
+                const confirmResetData = () => {
+                    if (confirm('Apakah Anda yakin ingin mengembalikan contoh data awal? Catatan saat ini akan diganti.')) {
+                        companies.value = JSON.parse(JSON.stringify(defaultCompanies));
+                        notes.value = JSON.parse(JSON.stringify(defaultNotes));
+                        monthlyEvaluations.value = {};
+                        activeCompanyId.value = 'comp_current';
+                        triggerToast('Data contoh berhasil di-reset');
+                    }
+                };
+
+                // Per-Company Monthly Evaluation Key
+                const evalStorageKey = computed(() => {
+                    return `${activeCompanyId.value}::${selectedMonthlyPeriod.value}`;
+                });
+
+                const currentEvaluationText = computed({
+                    get() {
+                        if (monthlyEvaluations.value[evalStorageKey.value] !== undefined) {
+                            return monthlyEvaluations.value[evalStorageKey.value];
+                        }
+                        return monthlyEvaluations.value[selectedMonthlyPeriod.value] || '';
+                    },
+                    set(val) {
+                        monthlyEvaluations.value[evalStorageKey.value] = val;
+                    }
+                });
+
+                const getEvaluationForPrint = (period) => {
+                    const scopedKey = `${activeCompanyId.value}::${period}`;
+                    return monthlyEvaluations.value[scopedKey] || monthlyEvaluations.value[period] || '';
+                };
+
+                const saveMonthlyEvaluation = () => {
+                    persistAllData();
+                    triggerToast('Evaluasi bulanan tersimpan!');
+                };
+
+                // Computed Labels & Statuses
+                const storageStatusLabel = computed(() => {
+                    if (linkedFileName.value) return `File PC: ${linkedFileName.value}`;
+                    if (isPersistentStorage.value) return 'Storage Persisten (Aman)';
+                    return 'IndexedDB + LocalSync';
+                });
+
+                const storageStatusTooltip = computed(() => {
+                    return 'Data tersimpan otomatis di IndexedDB & localStorage. Aman saat server direstart.';
+                });
+
+                const availableMonths = computed(() => {
+                    const monthsSet = new Set();
+                    companyScopedNotes.value.forEach(n => {
+                        if (n.date) monthsSet.add(n.date.substring(0, 7));
+                    });
+                    
+                    const curMonth = new Date().toISOString().substring(0, 7);
+                    monthsSet.add(curMonth);
+
+                    return Array.from(monthsSet).sort().reverse().map(m => {
+                        const [year, month] = m.split('-');
+                        const monthNames = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+                        return {
+                            value: m,
+                            label: `${monthNames[parseInt(month, 10) - 1]} ${year}`
+                        };
+                    });
+                });
+
+                const currentMonthLabel = computed(() => {
+                    const nowStr = new Date().toISOString().substring(0, 7);
+                    const found = availableMonths.value.find(m => m.value === nowStr);
+                    return found ? found.label : nowStr;
+                });
+
+                const getMonthLabel = (mVal) => {
+                    const found = availableMonths.value.find(m => m.value === mVal);
+                    return found ? found.label : mVal;
+                };
+
+                // Filtered Notes
+                const filteredNotes = computed(() => {
+                    return companyScopedNotes.value.filter(n => {
+                        const matchesSearch = n.title.toLowerCase().includes(searchQuery.value.toLowerCase()) || 
+                                              n.content.toLowerCase().includes(searchQuery.value.toLowerCase());
+                        const matchesCategory = filterCategory.value === 'Semua' || n.category === filterCategory.value;
+                        const matchesMonth = filterMonthYear.value === 'Semua' || (n.date && n.date.startsWith(filterMonthYear.value));
+
+                        return matchesSearch && matchesCategory && matchesMonth;
+                    });
+                });
+
+                // Global Stats (Scoped to active company)
+                const stats = computed(() => {
+                    const currentMonth = new Date().toISOString().substring(0, 7);
+                    const thisMonthNotes = companyScopedNotes.value.filter(n => n.date && n.date.startsWith(currentMonth));
+                    
+                    const activeDaysSet = new Set(thisMonthNotes.map(n => n.date));
+                    const importantCount = companyScopedNotes.value.filter(n => n.priority === 'Penting' || n.category === 'Penting/Highlight').length;
+                    const problemSolutionCount = companyScopedNotes.value.filter(n => n.category === 'Masalah & Solusi').length;
+
+                    return {
+                        totalThisMonth: thisMonthNotes.length,
+                        importantCount,
+                        activeDays: activeDaysSet.size,
+                        problemSolutionCount
+                    };
+                });
+
+                // Monthly Stats Breakdown (Scoped to active company)
+                const monthlyStats = computed(() => {
+                    const targetMonth = selectedMonthlyPeriod.value;
+                    const monthNotes = companyScopedNotes.value.filter(n => n.date && n.date.startsWith(targetMonth));
+                    const total = monthNotes.length || 1;
+
+                    const cats = [
+                        { name: 'Pekerjaan/Teknis', colorClass: 'bg-emerald-500' },
+                        { name: 'Pembelajaran', colorClass: 'bg-blue-500' },
+                        { name: 'Masalah & Solusi', colorClass: 'bg-amber-500' },
+                        { name: 'Penting/Highlight', colorClass: 'bg-purple-500' },
+                    ];
+
+                    const breakdown = cats.map(c => {
+                        const count = monthNotes.filter(n => n.category === c.name).length;
+                        const percent = Math.round((count / total) * 100);
+                        return { ...c, count, percent };
+                    });
+
+                    const learningsCount = monthNotes.filter(n => n.category === 'Pembelajaran').length;
+                    const problemCount = monthNotes.filter(n => n.category === 'Masalah & Solusi').length;
+
+                    let summaryText = `Bulan ini tercatat ${monthNotes.length} aktivitas harian. `;
+                    if (learningsCount > 0 || problemCount > 0) {
+                        summaryText += `Kamu telah mempelajari ${learningsCount} konsep baru dan menyelesaikan ${problemCount} kasus teknis di lapangan. Terus pertahankan ritme belajarmu!`;
+                    } else {
+                        summaryText += `Belum banyak catatan pembelajaran khusus di bulan ini. Jangan ragu untuk mencatat setiap hal kecil yang kamu dapatkan.`;
+                    }
+
+                    return {
+                        totalNotes: monthNotes.length,
+                        categoryBreakdown: breakdown,
+                        learningsCount,
+                        problemCount,
+                        summaryText
+                    };
+                });
+
+                const monthlyHighlightNotes = computed(() => {
+                    const targetMonth = selectedMonthlyPeriod.value;
+                    return companyScopedNotes.value.filter(n => n.date && n.date.startsWith(targetMonth) && (n.priority === 'Penting' || n.category === 'Penting/Highlight'));
+                });
+
+                // Export Notes List
+                const exportNotesList = computed(() => {
+                    if (exportPeriod.value === 'Semua') return companyScopedNotes.value;
+                    return companyScopedNotes.value.filter(n => n.date && n.date.startsWith(exportPeriod.value));
+                });
+
+                // Helpers
+                const formatDate = (dateStr) => {
+                    if (!dateStr) return '';
+                    const options = { day: 'numeric', month: 'short', year: 'numeric' };
+                    return new Date(dateStr).toLocaleDateString('id-ID', options);
+                };
+
+                const getCategoryStyle = (category) => {
+                    switch (category) {
+                        case 'Pekerjaan/Teknis': return 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300';
+                        case 'Pembelajaran': return 'bg-blue-100 text-blue-800 dark:bg-blue-950/80 dark:text-blue-300';
+                        case 'Masalah & Solusi': return 'bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300';
+                        case 'Penting/Highlight': return 'bg-purple-100 text-purple-800 dark:bg-purple-950/80 dark:text-purple-300';
+                        default: return 'bg-slate-100 text-slate-800';
+                    }
+                };
+
+                const getPriorityStyle = (priority) => {
+                    switch (priority) {
+                        case 'Penting': return 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300';
+                        case 'Selesai': return 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400';
+                        case 'Perlu Tindak Lanjut': return 'bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300';
+                        default: return 'bg-slate-100 text-slate-600';
+                    }
+                };
+
+                const copyNoteText = (note) => {
+                    const text = `[${getCompanyName(note.companyId)}] [${formatDate(note.date)}] ${note.title}\nKategori: ${note.category} | Status: ${note.priority}\n\nDetail:\n${note.content}${note.solution ? '\n\nSolusi:\n' + note.solution : ''}`;
+                    const textArea = document.createElement("textarea");
+                    textArea.value = text;
+                    document.body.appendChild(textArea);
+                    textArea.select();
+                    document.execCommand('copy');
+                    document.body.removeChild(textArea);
+                    triggerToast('Teks catatan disalin!');
+                };
+
+                const copyAsMarkdown = () => {
+                    const compTitle = activeCompanyObj.value ? activeCompanyObj.value.name : 'Semua Tempat Kerja';
+                    let md = `# REKAP CATATAN TEKNIS & LESSON LEARNED\n`;
+                    md += `Tempat Kerja: ${compTitle}\n`;
+                    md += `Periode: ${exportPeriod.value === 'Semua' ? 'Semua Catatan' : getMonthLabel(exportPeriod.value)}\n\n`;
+
+                    if (exportPeriod.value !== 'Semua' && getEvaluationForPrint(exportPeriod.value)) {
+                        md += `## Evaluasi Bulanan\n${getEvaluationForPrint(exportPeriod.value)}\n\n---\n\n`;
+                    }
+
+                    exportNotesList.value.forEach((n, i) => {
+                        md += `### ${i + 1}. ${n.title}\n`;
+                        md += `- **Tempat Kerja**: ${getCompanyName(n.companyId)}\n`;
+                        md += `- **Tanggal**: ${formatDate(n.date)}\n`;
+                        md += `- **Kategori**: ${n.category}\n`;
+                        md += `- **Status**: ${n.priority}\n\n`;
+                        md += `${n.content}\n\n`;
+                        if (n.solution) {
+                            md += `> **Solusi:** ${n.solution}\n\n`;
+                        }
+                        md += `---\n\n`;
+                    });
+
+                    const textArea = document.createElement("textarea");
+                    textArea.value = md;
+                    document.body.appendChild(textArea);
+                    textArea.select();
+                    document.execCommand('copy');
+                    document.body.removeChild(textArea);
+
+                    triggerToast('Format Markdown berhasil disalin!');
+                };
+
+                const triggerPrint = () => {
+                    window.print();
+                };
+
+                onMounted(() => {
+                    loadStoredData();
+                    nextTick(() => {
+                        lucide.createIcons();
+                    });
+                });
+
+                watch([activeTab, filteredNotes, monthlyStats, showCompanyModal], () => {
+                    nextTick(() => {
+                        lucide.createIcons();
+                    });
+                });
+
+                return {
+                    companies,
+                    activeCompanyId,
+                    activeCompanyObj,
+                    activeCompanyColorDot,
+                    activeCompanyBadgeClass,
+                    showCompanyModal,
+                    openCompanyModal,
+                    closeCompanyModal,
+                    companyForm,
+                    companyColorOptions,
+                    editingCompanyId,
+                    saveCompany,
+                    editCompany,
+                    deleteCompany,
+                    resetCompanyForm,
+                    selectCompanyAndClose,
+                    getCompanyNoteCount,
+                    getCompanyName,
+                    getCompanyColorObj,
+                    getCompanyBadgeStyle,
+
+                    notes,
+                    monthlyEvaluations,
+                    currentEvaluationText,
+                    getEvaluationForPrint,
+                    activeTab,
+                    isDarkMode,
+                    toggleDarkMode,
+                    searchQuery,
+                    filterCategory,
+                    filterMonthYear,
+                    selectedMonthlyPeriod,
+                    exportPeriod,
+                    form,
+                    isEditing,
+                    saveNote,
+                    editNote,
+                    cancelEdit,
+                    deleteNote,
+                    confirmResetData,
+                    saveMonthlyEvaluation,
+                    availableMonths,
+                    currentMonthLabel,
+                    getMonthLabel,
+                    filteredNotes,
+                    stats,
+                    monthlyStats,
+                    monthlyHighlightNotes,
+                    exportNotesList,
+                    formatDate,
+                    getCategoryStyle,
+                    getPriorityStyle,
+                    copyNoteText,
+                    copyAsMarkdown,
+                    triggerPrint,
+                    toast,
+
+                    isPersistentStorage,
+                    requestPersistentStorage,
+                    storageStatusLabel,
+                    storageStatusTooltip,
+                    downloadJsonBackup,
+                    handleFileUpload,
+                    restoreMode,
+                    fileInput,
+                    isFileApiSupported,
+                    connectLocalDiskFile,
+                    linkedFileName
+                };
+            }
+        }).mount('#app');
+    </script>
+</body>
+</html>

@@ -1,0 +1,2075 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rekap Harian & Bulanan - Pemasukan & Pengeluaran Keuangan</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        brand: {
+                            50: '#ecfdf5',
+                            100: '#d1fae5',
+                            500: '#10b981',
+                            600: '#059669',
+                            700: '#047857',
+                            900: '#064e3b',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- Vue 3 CDN -->
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <!-- Lucide Icons CDN -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Font Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        [v-cloak] { display: none; }
+        @media print {
+            .no-print { display: none !important; }
+            .print-only { display: block !important; }
+            body { background: white !important; color: black !important; }
+            .print-card { border: 1px solid #ccc !important; box-shadow: none !important; page-break-inside: avoid; }
+        }
+        .print-only { display: none; }
+    </style>
+</head>
+<body class="bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100 min-h-screen transition-colors duration-200">
+    <div id="app" v-cloak class="min-h-screen flex flex-col">
+        
+        <!-- Toast Notification -->
+        <transition name="fade">
+            <div v-if="toast.show" class="fixed bottom-5 right-5 z-50 flex items-center gap-3 px-4 py-3 rounded-xl shadow-lg bg-emerald-600 text-white border border-emerald-500 animate-bounce">
+                <i data-lucide="check-circle" class="w-5 h-5"></i>
+                <span class="text-sm font-medium">{{ toast.message }}</span>
+            </div>
+        </transition>
+
+        <!-- MODAL: KELOLA DOMPET / REKENING / KANTONG KEUANGAN -->
+        <div v-if="showWalletModal" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4 no-print">
+            <div class="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-xl max-w-lg w-full overflow-hidden flex flex-col max-h-[90vh]">
+                <div class="p-5 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between">
+                    <div class="flex items-center gap-2.5">
+                        <div class="w-9 h-9 rounded-xl bg-emerald-100 dark:bg-emerald-950 text-emerald-600 flex items-center justify-center">
+                            <i data-lucide="wallet" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                            <h3 class="font-bold text-base text-slate-900 dark:text-white">Kelola Dompet & Rekening</h3>
+                            <p class="text-xs text-slate-500">Pisahkan pencatatan tiap rekening bank, e-wallet, atau tunai</p>
+                        </div>
+                    </div>
+                    <button @click="closeWalletModal" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+                </div>
+
+                <div class="p-5 overflow-y-auto space-y-5">
+                    <!-- Form Tambah / Edit Dompet -->
+                    <form @submit.prevent="saveWallet" class="p-4 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 space-y-3">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-bold text-slate-700 dark:text-slate-200">
+                                {{ editingWalletId ? 'Edit Dompet / Rekening' : '+ Tambah Dompet / Rekening Baru' }}
+                            </span>
+                            <button v-if="editingWalletId" type="button" @click="resetWalletForm" class="text-[11px] text-slate-400 hover:underline">Batal Edit</button>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-[11px] font-medium text-slate-500 mb-1">Nama Dompet / Bank</label>
+                                <input type="text" v-model="walletForm.name" placeholder="Contoh: BCA Utama / GoPay / Tunai" required
+                                       class="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-medium text-slate-500 mb-1">Jenis / Kategori Kantong</label>
+                                <input type="text" v-model="walletForm.type" placeholder="Contoh: Rekening Gaji / E-Wallet"
+                                       class="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-[11px] font-medium text-slate-500 mb-1">Saldo Awal (Rp)</label>
+                                <input type="number" v-model.number="walletForm.initialBalance" placeholder="0"
+                                       class="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-medium text-slate-500 mb-1">Warna Label</label>
+                                <div class="flex items-center gap-2 pt-1">
+                                    <button v-for="col in walletColorOptions" :key="col.id" type="button"
+                                            @click="walletForm.color = col.id"
+                                            :class="[col.dotClass, walletForm.color === col.id ? 'ring-2 ring-offset-2 ring-slate-400 dark:ring-offset-slate-900 scale-110' : 'opacity-70 hover:opacity-100']"
+                                            class="w-5 h-5 rounded-full transition">
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center justify-between pt-1">
+                            <label class="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
+                                <input type="checkbox" v-model="walletForm.isPrimary" class="rounded text-emerald-600">
+                                <span>Jadikan dompet utama default</span>
+                            </label>
+                            <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-xs transition">
+                                {{ editingWalletId ? 'Simpan' : 'Tambah' }}
+                            </button>
+                        </div>
+                    </form>
+
+                    <!-- Daftar Dompet Tersimpan -->
+                    <div class="space-y-2">
+                        <h4 class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Daftar Dompet & Rekening ({{ wallets.length }})</h4>
+                        <div v-for="w in wallets" :key="w.id"
+                             class="p-3 rounded-xl border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-3 bg-white dark:bg-slate-800/80">
+                            <div class="flex items-start gap-2.5">
+                                <span class="w-3 h-3 rounded-full mt-1 shrink-0" :class="getWalletColorObj(w.color).dotClass"></span>
+                                <div>
+                                    <div class="flex items-center gap-2 flex-wrap">
+                                        <span class="font-bold text-xs text-slate-900 dark:text-white">{{ w.name }}</span>
+                                        <span v-if="w.isPrimary" class="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">Utama</span>
+                                    </div>
+                                    <p class="text-[11px] text-slate-500">
+                                        {{ w.type || 'Umum' }} • Saldo Saat Ini: <strong class="text-slate-700 dark:text-slate-200">{{ formatCurrency(getWalletBalance(w.id)) }}</strong>
+                                    </p>
+                                    <p class="text-[10px] text-slate-400 mt-0.5">
+                                        {{ getWalletTxCount(w.id) }} transaksi tercatat
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div class="flex items-center gap-1 shrink-0">
+                                <button @click="selectWalletAndClose(w.id)" class="px-2 py-1 rounded-lg text-[11px] font-medium bg-slate-100 dark:bg-slate-700 hover:bg-emerald-600 hover:text-white transition">
+                                    Pilih
+                                </button>
+                                <button @click="editWallet(w)" class="p-1.5 rounded-lg text-slate-400 hover:text-emerald-600 hover:bg-slate-100 dark:hover:bg-slate-700" title="Edit">
+                                    <i data-lucide="edit-2" class="w-3.5 h-3.5"></i>
+                                </button>
+                                <button v-if="wallets.length > 1" @click="deleteWallet(w.id)" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-slate-100 dark:hover:bg-slate-700" title="Hapus">
+                                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Navbar / Header -->
+        <header class="bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 sticky top-0 z-30 no-print">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                <div class="flex items-center justify-between h-16 gap-2">
+                    <!-- Logo & Title -->
+                    <div class="flex items-center gap-3 min-w-0">
+                        <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-500 flex items-center justify-center text-white shadow-md shadow-emerald-500/20 shrink-0">
+                            <i data-lucide="wallet-cards" class="w-5 h-5"></i>
+                        </div>
+                        <div class="truncate">
+                            <h1 class="font-bold text-base sm:text-lg leading-tight text-slate-900 dark:text-white truncate">Rekap Keuangan & Arus Kas</h1>
+                            <p class="text-xs text-slate-500 dark:text-slate-400 hidden sm:block">Pencatatan Pemasukan, Pengeluaran & Evaluasi Bulanan</p>
+                        </div>
+                    </div>
+
+                    <!-- Right Controls -->
+                    <div class="flex items-center gap-2 shrink-0">
+                        <!-- WORKSPACE / WALLET SWITCHER -->
+                        <div class="flex items-center gap-1 bg-slate-100 dark:bg-slate-700/80 p-1 rounded-xl border border-slate-200 dark:border-slate-600">
+                            <div class="flex items-center gap-1.5 pl-2">
+                                <span class="w-2 h-2 rounded-full shrink-0" :class="activeWalletColorDot"></span>
+                                <select v-model="activeWalletId" class="bg-transparent text-xs font-semibold text-slate-800 dark:text-slate-100 focus:outline-none pr-1 max-w-[140px] sm:max-w-[200px] truncate cursor-pointer">
+                                    <option value="all" class="bg-white dark:bg-slate-800 text-slate-900 dark:text-white">🌐 Semua Dompet</option>
+                                    <option v-for="w in wallets" :key="w.id" :value="w.id" class="bg-white dark:bg-slate-800 text-slate-900 dark:text-white">
+                                        {{ w.name }} {{ w.isPrimary ? '(Utama)' : '' }}
+                                    </option>
+                                </select>
+                            </div>
+                            <button @click="openWalletModal" class="p-1.5 rounded-lg bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-emerald-600 shadow-xs transition" title="Kelola / Tambah Dompet">
+                                <i data-lucide="wallet" class="w-3.5 h-3.5"></i>
+                            </button>
+                        </div>
+
+                        <!-- Persistence Badge -->
+                        <div class="hidden xl:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-700 dark:text-emerald-300 font-medium" :title="storageStatusTooltip">
+                            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                            <span>{{ storageStatusLabel }}</span>
+                        </div>
+                        <!-- Quick Backup Button -->
+                        <button @click="downloadJsonBackup" class="hidden md:flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-xl text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 transition" title="Unduh Backup Data (.JSON)">
+                            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                            Backup
+                        </button>
+                        <!-- Theme Toggle -->
+                        <button @click="toggleDarkMode" class="p-2 rounded-xl bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-600 transition" title="Ubah Tema">
+                            <i :data-lucide="isDarkMode ? 'sun' : 'moon'" class="w-5 h-5"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- ACTIVE WALLET CONTEXT BANNER -->
+        <div class="bg-white/70 dark:bg-slate-800/50 border-b border-slate-200/80 dark:border-slate-700/80 no-print">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div class="flex items-center gap-2 flex-wrap">
+                    <span class="px-2 py-0.5 rounded-md font-semibold text-[11px]" :class="activeWalletBadgeClass">
+                        {{ activeWalletObj ? activeWalletObj.name : 'Semua Dompet & Rekening' }}
+                    </span>
+                    <span v-if="activeWalletObj && activeWalletObj.type" class="text-slate-600 dark:text-slate-300 font-medium">
+                        • {{ activeWalletObj.type }}
+                    </span>
+                    <span class="text-slate-500 dark:text-slate-400">
+                        • Total Saldo Aktif: <strong class="text-slate-800 dark:text-white">{{ formatCurrency(stats.totalBalance) }}</strong>
+                    </span>
+                </div>
+
+                <button @click="openWalletModal" class="text-emerald-600 dark:text-emerald-400 hover:underline font-medium flex items-center gap-1">
+                    <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                    Tambah / Kelola Dompet
+                </button>
+            </div>
+        </div>
+
+        <!-- Main Content Layout -->
+        <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col gap-6">
+
+            <!-- STATS OVERVIEW CARDS (No Print) -->
+            <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 no-print">
+                <div class="bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm flex items-center gap-4">
+                    <div class="w-12 h-12 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                        <i data-lucide="trending-up" class="w-6 h-6"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <p class="text-xs text-slate-500 dark:text-slate-400 font-medium truncate">Pemasukan ({{ currentMonthLabel }})</p>
+                        <h3 class="text-lg sm:text-xl font-bold text-emerald-600 dark:text-emerald-400 truncate">{{ formatCurrency(stats.incomeThisMonth) }}</h3>
+                    </div>
+                </div>
+
+                <div class="bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm flex items-center gap-4">
+                    <div class="w-12 h-12 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+                        <i data-lucide="trending-down" class="w-6 h-6"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <p class="text-xs text-slate-500 dark:text-slate-400 font-medium truncate">Pengeluaran ({{ currentMonthLabel }})</p>
+                        <h3 class="text-lg sm:text-xl font-bold text-rose-600 dark:text-rose-400 truncate">{{ formatCurrency(stats.expenseThisMonth) }}</h3>
+                    </div>
+                </div>
+
+                <div class="bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm flex items-center gap-4">
+                    <div class="w-12 h-12 rounded-xl bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+                        <i data-lucide="scale" class="w-6 h-6"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <p class="text-xs text-slate-500 dark:text-slate-400 font-medium truncate">Selisih Arus Kas Bulan Ini</p>
+                        <h3 class="text-lg sm:text-xl font-bold truncate" :class="stats.netThisMonth >= 0 ? 'text-slate-900 dark:text-white' : 'text-rose-600 dark:text-rose-400'">
+                            {{ stats.netThisMonth >= 0 ? '+' : '' }}{{ formatCurrency(stats.netThisMonth) }}
+                        </h3>
+                    </div>
+                </div>
+
+                <div class="bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm flex items-center gap-4">
+                    <div class="w-12 h-12 rounded-xl bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                        <i data-lucide="landmark" class="w-6 h-6"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <p class="text-xs text-slate-500 dark:text-slate-400 font-medium truncate">Total Saldo Kumulatif</p>
+                        <h3 class="text-lg sm:text-xl font-bold text-slate-900 dark:text-white truncate">{{ formatCurrency(stats.totalBalance) }}</h3>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB NAVIGATION (No Print) -->
+            <div class="flex border-b border-slate-200 dark:border-slate-700 gap-2 no-print overflow-x-auto">
+                <button @click="activeTab = 'harian'" 
+                        :class="activeTab === 'harian' ? 'border-emerald-600 text-emerald-600 dark:text-emerald-400 font-semibold' : 'border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'"
+                        class="flex items-center gap-2 py-3 px-4 border-b-2 text-sm transition whitespace-nowrap">
+                    <i data-lucide="arrow-left-right" class="w-4 h-4"></i>
+                    Rekap Transaksi Harian
+                </button>
+                <button @click="activeTab = 'bulanan'" 
+                        :class="activeTab === 'bulanan' ? 'border-emerald-600 text-emerald-600 dark:text-emerald-400 font-semibold' : 'border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'"
+                        class="flex items-center gap-2 py-3 px-4 border-b-2 text-sm transition whitespace-nowrap">
+                    <i data-lucide="pie-chart" class="w-4 h-4"></i>
+                    Rekap Bulanan & Evaluasi
+                </button>
+                <button @click="activeTab = 'export'" 
+                        :class="activeTab === 'export' ? 'border-emerald-600 text-emerald-600 dark:text-emerald-400 font-semibold' : 'border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'"
+                        class="flex items-center gap-2 py-3 px-4 border-b-2 text-sm transition whitespace-nowrap">
+                    <i data-lucide="hard-drive-download" class="w-4 h-4"></i>
+                    Ekspor, Backup & Cetak
+                </button>
+            </div>
+
+            <!-- TAB 1: REKAP HARIAN -->
+            <div v-if="activeTab === 'harian'" class="grid grid-cols-1 lg:grid-cols-12 gap-6 no-print">
+                <!-- FORM INPUT / EDIT (5 cols on lg) -->
+                <div class="lg:col-span-5 bg-white dark:bg-slate-800 p-5 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm h-fit">
+                    <div class="flex items-center justify-between mb-4">
+                        <h2 class="font-bold text-base flex items-center gap-2 text-slate-900 dark:text-white">
+                            <i :data-lucide="isEditing ? 'pencil' : 'plus-circle'" class="w-5 h-5 text-emerald-600"></i>
+                            {{ isEditing ? 'Edit Transaksi' : 'Catat Transaksi Baru' }}
+                        </h2>
+                        <button v-if="isEditing" @click="cancelEdit" class="text-xs text-slate-500 hover:underline">
+                            Batal Edit
+                        </button>
+                    </div>
+
+                    <form @submit.prevent="saveTransaction" class="space-y-4">
+                        <!-- Jenis Transaksi (Pemasukan vs Pengeluaran) -->
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Jenis Transaksi</label>
+                            <div class="grid grid-cols-2 gap-2">
+                                <button type="button" @click="setTransactionType('expense')" 
+                                        :class="form.type === 'expense' ? 'bg-rose-600 text-white font-semibold shadow-sm' : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300'"
+                                        class="py-2 px-3 rounded-xl text-xs transition flex items-center justify-center gap-1.5">
+                                    <i data-lucide="arrow-up-right" class="w-4 h-4"></i>
+                                    Pengeluaran (-)
+                                </button>
+                                <button type="button" @click="setTransactionType('income')" 
+                                        :class="form.type === 'income' ? 'bg-emerald-600 text-white font-semibold shadow-sm' : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300'"
+                                        class="py-2 px-3 rounded-xl text-xs transition flex items-center justify-center gap-1.5">
+                                    <i data-lucide="arrow-down-left" class="w-4 h-4"></i>
+                                    Pemasukan (+)
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Nominal (Rp) -->
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Nominal (Rp)</label>
+                            <div class="relative">
+                                <span class="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">Rp</span>
+                                <input type="number" v-model.number="form.amount" min="1" step="any" placeholder="Contoh: 50000" required 
+                                       class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                            </div>
+                            <div class="flex flex-wrap gap-1.5 mt-2">
+                                <button v-for="preset in quickAmounts" :key="preset" type="button" @click="form.amount = preset"
+                                        class="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-700/70 hover:bg-emerald-100 dark:hover:bg-emerald-950 text-[11px] text-slate-600 dark:text-slate-300 transition">
+                                    {{ formatShortCurrency(preset) }}
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Dompet / Rekening -->
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Dompet / Sumber Dana</label>
+                            <select v-model="form.walletId" required 
+                                    class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                                <option v-for="w in wallets" :key="w.id" :value="w.id">
+                                    {{ w.name }} {{ w.type ? `(${w.type})` : '' }}
+                                </option>
+                            </select>
+                        </div>
+
+                        <!-- Tanggal & Kategori -->
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Tanggal</label>
+                                <input type="date" v-model="form.date" required 
+                                       class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Kategori</label>
+                                <select v-model="form.category" required 
+                                        class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                                    <option v-for="cat in currentFormCategories" :key="cat" :value="cat">{{ cat }}</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- Judul / Keperluan Transaksi -->
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Judul / Keperluan</label>
+                            <input type="text" v-model="form.title" :placeholder="form.type === 'income' ? 'Contoh: Gaji Bulanan / Freelance Web' : 'Contoh: Makan Siang & Kopi / Bayar Kost'" required 
+                                   class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                        </div>
+
+                        <!-- Sifat / Tag Prioritas -->
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Sifat / Prioritas</label>
+                            <div class="grid grid-cols-3 gap-2">
+                                <button type="button" @click="form.priority = 'Kebutuhan Pokok'" 
+                                        :class="form.priority === 'Kebutuhan Pokok' ? 'bg-emerald-600 text-white font-medium shadow-sm' : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300'"
+                                        class="py-1.5 px-2 rounded-lg text-xs transition text-center">
+                                    Pokok / Rutin
+                                </button>
+                                <button type="button" @click="form.priority = 'Penting / Besar'" 
+                                        :class="form.priority === 'Penting / Besar' ? 'bg-amber-500 text-white font-medium shadow-sm' : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300'"
+                                        class="py-1.5 px-2 rounded-lg text-xs transition text-center">
+                                    Penting / Besar
+                                </button>
+                                <button type="button" @click="form.priority = 'Keinginan / Opsional'" 
+                                        :class="form.priority === 'Keinginan / Opsional' ? 'bg-blue-600 text-white font-medium shadow-sm' : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300'"
+                                        class="py-1.5 px-2 rounded-lg text-xs transition text-center">
+                                    Opsional
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Keterangan Tambahan -->
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Keterangan / Detail (Opsional)</label>
+                            <textarea v-model="form.note" rows="3" placeholder="Tuliskan rincian item, metode pembayaran, atau catatan tambahan..."
+                                      class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"></textarea>
+                        </div>
+
+                        <div class="flex items-center gap-2 pt-2">
+                            <button type="submit" 
+                                    :class="form.type === 'income' ? 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/20' : 'bg-rose-600 hover:bg-rose-700 shadow-rose-600/20'"
+                                    class="flex-1 py-2.5 px-4 rounded-xl text-white font-medium text-sm shadow-md transition flex items-center justify-center gap-2">
+                                <i data-lucide="check" class="w-4 h-4"></i>
+                                {{ isEditing ? 'Simpan Perubahan' : (form.type === 'income' ? 'Simpan Pemasukan' : 'Simpan Pengeluaran') }}
+                            </button>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- DAFTAR TRANSAKSI (7 cols on lg) -->
+                <div class="lg:col-span-7 flex flex-col gap-4">
+                    <!-- Filter & Search Bar -->
+                    <div class="bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm flex flex-col gap-3">
+                        <div class="flex flex-col sm:flex-row gap-3 items-center justify-between">
+                            <!-- Search -->
+                            <div class="relative w-full sm:w-64">
+                                <i data-lucide="search" class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"></i>
+                                <input type="text" v-model="searchQuery" placeholder="Cari transaksi atau catatan..." 
+                                       class="w-full pl-9 pr-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                            </div>
+
+                            <!-- Filter Tipe, Kategori, Bulan & Tanggal Harian -->
+                            <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
+                                <select v-model="filterType" class="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs focus:outline-none">
+                                    <option value="Semua">Semua Jenis</option>
+                                    <option value="income">Pemasukan (+)</option>
+                                    <option value="expense">Pengeluaran (-)</option>
+                                </select>
+
+                                <select v-model="filterCategory" class="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs focus:outline-none">
+                                    <option value="Semua">Semua Kategori</option>
+                                    <option v-for="cat in allCategoriesList" :key="cat" :value="cat">{{ cat }}</option>
+                                </select>
+
+                                <select v-model="filterMonthYear" @change="filterDate = ''" class="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs focus:outline-none">
+                                    <option value="Semua">Semua Bulan</option>
+                                    <option v-for="m in availableMonths" :key="m.value" :value="m.value">{{ m.label }}</option>
+                                </select>
+
+                                <!-- Filter Tanggal Harian -->
+                                <div class="flex items-center gap-1 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-2 py-1">
+                                    <input type="date" v-model="filterDate" title="Filter Tanggal Spesifik"
+                                           class="bg-transparent text-xs text-slate-700 dark:text-slate-200 focus:outline-none cursor-pointer">
+                                    <button v-if="!filterDate" type="button" @click="setFilterToday"
+                                            class="px-1.5 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 text-[10px] font-semibold hover:bg-emerald-200 dark:hover:bg-emerald-900 transition"
+                                            title="Filter Hari Ini">
+                                        Hari Ini
+                                    </button>
+                                    <button v-else type="button" @click="filterDate = ''"
+                                            class="p-0.5 rounded-md text-slate-400 hover:text-rose-500 transition"
+                                            title="Hapus Filter Tanggal">
+                                        <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Quick Summary Bar for Filtered Results -->
+                        <div class="pt-2.5 border-t border-slate-100 dark:border-slate-700/70 flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <span class="text-slate-500">Menampilkan <strong>{{ filteredTransactions.length }}</strong> transaksi</span>
+                            <div class="flex items-center gap-3">
+                                <span class="text-emerald-600 dark:text-emerald-400 font-semibold">+{{ formatCurrency(filteredSummary.income) }}</span>
+                                <span class="text-rose-600 dark:text-rose-400 font-semibold">-{{ formatCurrency(filteredSummary.expense) }}</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Transaction List Cards -->
+                    <div v-if="filteredTransactions.length === 0" class="bg-white dark:bg-slate-800 p-8 rounded-2xl border border-slate-200 dark:border-slate-700 text-center py-12">
+                        <i data-lucide="receipt" class="w-12 h-12 text-slate-300 dark:text-slate-600 mx-auto mb-3"></i>
+                        <p class="text-sm font-medium text-slate-600 dark:text-slate-400">Belum ada transaksi untuk dompet / filter ini</p>
+                        <p class="text-xs text-slate-400 mt-1">Gunakan formulir di sebelah kiri untuk mencatat pemasukan atau pengeluaran baru.</p>
+                    </div>
+
+                    <div v-else class="space-y-3">
+                        <div v-for="tx in filteredTransactions" :key="tx.id" 
+                             class="bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm hover:shadow-md transition flex flex-col gap-2.5 group">
+                            
+                            <!-- Header Card: Badges + Action Buttons -->
+                            <div class="flex items-start justify-between gap-2">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <!-- Wallet Badge -->
+                                    <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold flex items-center gap-1" :class="getWalletBadgeStyle(tx.walletId)">
+                                        <i data-lucide="wallet" class="w-3 h-3"></i>
+                                        {{ getWalletName(tx.walletId) }}
+                                    </span>
+                                    <span class="px-2.5 py-0.5 rounded-md text-[11px] font-semibold" :class="getCategoryStyle(tx.category, tx.type)">
+                                        {{ tx.category }}
+                                    </span>
+                                    <span class="px-2 py-0.5 rounded-md text-[11px] font-medium" :class="getPriorityStyle(tx.priority)">
+                                        {{ tx.priority }}
+                                    </span>
+                                    <span class="text-xs text-slate-400 dark:text-slate-500 flex items-center gap-1">
+                                        <i data-lucide="calendar" class="w-3 h-3"></i>
+                                        {{ formatDate(tx.date) }}
+                                    </span>
+                                </div>
+
+                                <div class="flex items-center gap-1 opacity-90 sm:opacity-0 group-hover:opacity-100 transition">
+                                    <button @click="editTransaction(tx)" class="p-1.5 rounded-lg text-slate-400 hover:text-emerald-600 hover:bg-slate-100 dark:hover:bg-slate-700" title="Edit">
+                                        <i data-lucide="edit-3" class="w-4 h-4"></i>
+                                    </button>
+                                    <button @click="copyTransactionText(tx)" class="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-slate-100 dark:hover:bg-slate-700" title="Salin Teks">
+                                        <i data-lucide="copy" class="w-4 h-4"></i>
+                                    </button>
+                                    <button @click="deleteTransaction(tx.id)" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-slate-100 dark:hover:bg-slate-700" title="Hapus">
+                                        <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Title & Amount Row -->
+                            <div class="flex items-center justify-between gap-3">
+                                <h3 class="font-bold text-slate-900 dark:text-white text-base leading-snug">
+                                    {{ tx.title }}
+                                </h3>
+                                <span class="font-bold text-base sm:text-lg shrink-0" :class="tx.type === 'income' ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'">
+                                    {{ tx.type === 'income' ? '+' : '-' }}{{ formatCurrency(tx.amount) }}
+                                </span>
+                            </div>
+
+                            <!-- Note / Detail -->
+                            <p v-if="tx.note" class="text-xs sm:text-sm text-slate-600 dark:text-slate-300 whitespace-pre-line leading-relaxed">
+                                {{ tx.note }}
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 2: REKAP BULANAN -->
+            <div v-if="activeTab === 'bulanan'" class="space-y-6 no-print">
+                <!-- Selector Bulan -->
+                <div class="bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-xl bg-emerald-100 dark:bg-emerald-950 text-emerald-600 flex items-center justify-center">
+                            <i data-lucide="calendar-range" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                            <h2 class="font-bold text-slate-900 dark:text-white text-base">
+                                Ringkasan Keuangan Bulanan — {{ activeWalletObj ? activeWalletObj.name : 'Semua Dompet' }}
+                            </h2>
+                            <p class="text-xs text-slate-500">Analisis proporsi pengeluaran, rasio tabungan, dan evaluasi arus kas</p>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center gap-2">
+                        <label class="text-xs font-medium text-slate-500">Bulan:</label>
+                        <select v-model="selectedMonthlyPeriod" class="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-sm font-semibold focus:outline-none">
+                            <option v-for="m in availableMonths" :key="m.value" :value="m.value">{{ m.label }}</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Monthly Cashflow Summary Cards -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div class="bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm">
+                        <p class="text-xs text-slate-500">Total Pemasukan Bulan Ini</p>
+                        <p class="text-xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">{{ formatCurrency(monthlyStats.income) }}</p>
+                    </div>
+                    <div class="bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm">
+                        <p class="text-xs text-slate-500">Total Pengeluaran Bulan Ini</p>
+                        <p class="text-xl font-bold text-rose-600 dark:text-rose-400 mt-1">{{ formatCurrency(monthlyStats.expense) }}</p>
+                    </div>
+                    <div class="bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm">
+                        <p class="text-xs text-slate-500">Surplus / Defisit & Saving Rate</p>
+                        <div class="flex items-baseline gap-2 mt-1">
+                            <p class="text-xl font-bold" :class="monthlyStats.net >= 0 ? 'text-slate-900 dark:text-white' : 'text-rose-600'">
+                                {{ monthlyStats.net >= 0 ? '+' : '' }}{{ formatCurrency(monthlyStats.net) }}
+                            </p>
+                            <span v-if="monthlyStats.income > 0" class="text-xs font-semibold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                                {{ monthlyStats.savingRate }}% tersimpan
+                            </span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Metrics & Distribution Grid -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <!-- Expense Breakdown per Category -->
+                    <div class="bg-white dark:bg-slate-800 p-5 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm">
+                        <h3 class="font-bold text-sm text-slate-900 dark:text-white mb-4 flex items-center gap-2">
+                            <i data-lucide="pie-chart" class="w-4 h-4 text-rose-500"></i>
+                            Distribusi Pengeluaran per Kategori
+                        </h3>
+
+                        <div v-if="monthlyStats.expenseBreakdown.length === 0" class="text-center py-6 text-xs text-slate-400">
+                            Belum ada data pengeluaran pada bulan ini.
+                        </div>
+
+                        <div v-else class="space-y-3">
+                            <div v-for="cat in monthlyStats.expenseBreakdown" :key="cat.name">
+                                <div class="flex justify-between text-xs mb-1">
+                                    <span class="font-medium text-slate-700 dark:text-slate-300">{{ cat.name }}</span>
+                                    <span class="text-slate-500 font-medium">{{ formatCurrency(cat.amount) }} ({{ cat.percent }}%)</span>
+                                </div>
+                                <div class="w-full bg-slate-100 dark:bg-slate-700 h-2.5 rounded-full overflow-hidden">
+                                    <div class="h-full rounded-full transition-all duration-500" :class="cat.colorClass" :style="{ width: cat.percent + '%' }"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Income Breakdown & Cashflow Health Insight -->
+                    <div class="bg-white dark:bg-slate-800 p-5 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm flex flex-col justify-between gap-4">
+                        <div>
+                            <h3 class="font-bold text-sm text-slate-900 dark:text-white mb-3 flex items-center gap-2">
+                                <i data-lucide="coins" class="w-4 h-4 text-emerald-500"></i>
+                                Sumber Pemasukan & Analisis Arus Kas
+                            </h3>
+                            <div v-if="monthlyStats.incomeBreakdown.length > 0" class="space-y-2 mb-4">
+                                <div v-for="inc in monthlyStats.incomeBreakdown" :key="inc.name" class="flex justify-between items-center text-xs p-2 rounded-lg bg-slate-50 dark:bg-slate-900/50">
+                                    <span class="font-medium text-slate-700 dark:text-slate-300">{{ inc.name }}</span>
+                                    <span class="font-bold text-emerald-600 dark:text-emerald-400">+{{ formatCurrency(inc.amount) }} ({{ inc.percent }}%)</span>
+                                </div>
+                            </div>
+                            <p v-else class="text-xs text-slate-400 mb-4">Belum ada catatan pemasukan pada bulan ini.</p>
+                        </div>
+                        
+                        <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700/80">
+                            <span class="text-xs font-semibold text-emerald-600 dark:text-emerald-400 block mb-1">Insight Keuangan Bulanan</span>
+                            <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                                {{ monthlyStats.summaryText }}
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Highlight / Big Transactions of the Month -->
+                <div class="bg-white dark:bg-slate-800 p-5 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm">
+                    <h3 class="font-bold text-sm text-slate-900 dark:text-white mb-4 flex items-center gap-2">
+                        <i data-lucide="bookmark" class="w-4 h-4 text-amber-500"></i>
+                        Transaksi Penting / Nominal Besar Bulan Ini
+                    </h3>
+
+                    <div v-if="monthlyHighlightTransactions.length === 0" class="text-center py-6 text-xs text-slate-400">
+                        Tidak ada transaksi berlabel 'Penting / Besar' pada bulan ini.
+                    </div>
+                    
+                    <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <div v-for="item in monthlyHighlightTransactions" :key="item.id" class="p-3 rounded-xl border border-slate-100 dark:border-slate-700/60 bg-slate-50/50 dark:bg-slate-900/40">
+                            <div class="flex items-center justify-between gap-2 mb-1">
+                                <div class="flex items-center gap-1.5">
+                                    <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded" :class="getWalletBadgeStyle(item.walletId)">
+                                        {{ getWalletName(item.walletId) }}
+                                    </span>
+                                    <span class="text-[10px] font-semibold px-2 py-0.5 rounded" :class="getCategoryStyle(item.category, item.type)">
+                                        {{ item.category }}
+                                    </span>
+                                </div>
+                                <span class="text-[10px] text-slate-400">{{ formatDate(item.date) }}</span>
+                            </div>
+                            <div class="flex items-center justify-between gap-2">
+                                <h4 class="font-semibold text-xs text-slate-900 dark:text-white">{{ item.title }}</h4>
+                                <span class="font-bold text-xs" :class="item.type === 'income' ? 'text-emerald-600' : 'text-rose-600'">
+                                    {{ item.type === 'income' ? '+' : '-' }}{{ formatCurrency(item.amount) }}
+                                </span>
+                            </div>
+                            <p v-if="item.note" class="text-xs text-slate-500 dark:text-slate-400 line-clamp-1 mt-1">{{ item.note }}</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Monthly Financial Reflection Editor -->
+                <div class="bg-white dark:bg-slate-800 p-5 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm">
+                    <h3 class="font-bold text-sm text-slate-900 dark:text-white mb-2 flex items-center gap-2">
+                        <i data-lucide="file-signature" class="w-4 h-4 text-emerald-600"></i>
+                        Catatan Evaluasi Keuangan Bulanan ({{ getMonthLabel(selectedMonthlyPeriod) }} • {{ activeWalletObj ? activeWalletObj.name : 'Semua Dompet' }})
+                    </h3>
+                    <p class="text-xs text-slate-500 mb-3">Tuliskan evaluasi pengeluaran bulan ini, pos yang bisa dihemat, serta target tabungan bulan depan.</p>
+                    
+                    <textarea v-model="currentEvaluationText" rows="4" 
+                              placeholder="Contoh: Pengeluaran makan & jajan bulan ini cukup terkendali. Bulan depan target sisihkan minimal 30% gaji ke rekening tabungan..."
+                              class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 mb-3"></textarea>
+
+                    <button @click="saveMonthlyEvaluation" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-xs shadow-sm transition flex items-center gap-2">
+                        <i data-lucide="save" class="w-3.5 h-3.5"></i>
+                        Simpan Evaluasi Bulanan
+                    </button>
+                </div>
+            </div>
+
+            <!-- TAB 3: EXPORT & CETAK -->
+            <div v-if="activeTab === 'export'" class="space-y-6">
+
+                <!-- STORAGE SAFETY INFO BANNER -->
+                <div class="bg-gradient-to-r from-emerald-900 to-teal-900 text-white p-5 rounded-2xl shadow-sm no-print relative overflow-hidden">
+                    <div class="flex items-start gap-3">
+                        <div class="p-2 bg-emerald-700/60 rounded-xl shrink-0">
+                            <i data-lucide="shield-check" class="w-6 h-6 text-emerald-300"></i>
+                        </div>
+                        <div>
+                            <h3 class="font-bold text-base text-white">Data Keuangan Tersimpan Lokal & Aman</h3>
+                            <p class="text-xs text-emerald-100 mt-1 leading-relaxed">
+                                Seluruh transaksi dan daftar dompet tersimpan ganda di <strong>IndexedDB</strong> & <strong>localStorage</strong> browser kamu. Gunakan fitur Backup JSON atau Direct Disk Auto-Sync di bawah untuk menyimpan salinan arsip di laptop/PC.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- BACKUP & RESTORE JSON PANEL -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6 no-print">
+                    <!-- 1-Click Backup JSON -->
+                    <div class="bg-white dark:bg-slate-800 p-5 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm flex flex-col justify-between">
+                        <div>
+                            <h3 class="font-bold text-sm text-slate-900 dark:text-white mb-1 flex items-center gap-2">
+                                <i data-lucide="download-cloud" class="w-4 h-4 text-emerald-600"></i>
+                                Backup Data Keuangan (.JSON)
+                            </h3>
+                            <p class="text-xs text-slate-500 mb-4 leading-relaxed">
+                                Unduh file arsip lengkap berisi daftar dompet, seluruh transaksi pemasukan/pengeluaran, dan evaluasi bulanan.
+                            </p>
+                        </div>
+                        <button @click="downloadJsonBackup" class="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-xs shadow-sm transition flex items-center justify-center gap-2">
+                            <i data-lucide="file-json" class="w-4 h-4"></i>
+                            Unduh File Backup JSON
+                        </button>
+                    </div>
+
+                    <!-- Restore JSON Backup -->
+                    <div class="bg-white dark:bg-slate-800 p-5 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm flex flex-col justify-between">
+                        <div>
+                            <h3 class="font-bold text-sm text-slate-900 dark:text-white mb-1 flex items-center gap-2">
+                                <i data-lucide="upload-cloud" class="w-4 h-4 text-blue-600"></i>
+                                Restore / Muat File Backup
+                            </h3>
+                            <p class="text-xs text-slate-500 mb-3 leading-relaxed">
+                                Kembalikan atau gabungkan transaksi dari file backup <code>.json</code> yang pernah kamu unduh sebelumnya.
+                            </p>
+                            <div class="flex items-center gap-3 mb-3 text-xs text-slate-600 dark:text-slate-300">
+                                <label class="flex items-center gap-1.5 cursor-pointer">
+                                    <input type="radio" v-model="restoreMode" value="merge" class="text-emerald-600">
+                                    <span>Gabungkan (Merge)</span>
+                                </label>
+                                <label class="flex items-center gap-1.5 cursor-pointer">
+                                    <input type="radio" v-model="restoreMode" value="replace" class="text-rose-600">
+                                    <span>Timpa Semua (Replace)</span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div>
+                            <input type="file" ref="fileInput" @change="handleFileUpload" accept=".json,application/json" class="hidden">
+                            <button @click="$refs.fileInput.click()" class="w-full py-2.5 px-4 rounded-xl bg-slate-800 dark:bg-slate-700 hover:bg-slate-900 text-white font-medium text-xs shadow-sm transition flex items-center justify-center gap-2">
+                                <i data-lucide="folder-open" class="w-4 h-4"></i>
+                                Pilih File Backup (.JSON)
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- DIRECT DISK FILE SYNC -->
+                <div class="bg-white dark:bg-slate-800 p-5 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm space-y-4 no-print">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-700/60 pb-3">
+                        <div>
+                            <h3 class="font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2">
+                                <i data-lucide="hard-drive" class="w-4 h-4 text-emerald-600"></i>
+                                Direct Disk Auto-Sync (Simpan Otomatis ke Laptop/PC)
+                            </h3>
+                            <p class="text-xs text-slate-500 mt-0.5">
+                                Hubungkan website langsung ke file <code>rekap-keuangan.json</code> di harddisk laptopmu agar setiap transaksi langsung tersimpan otomatis.
+                            </p>
+                        </div>
+                        <div class="shrink-0">
+                            <button v-if="isFileApiSupported && !linkedFileName" @click="connectLocalDiskFile" class="px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-medium text-xs transition flex items-center gap-1.5">
+                                <i data-lucide="link-2" class="w-3.5 h-3.5"></i>
+                                Hubungkan File di PC
+                            </button>
+                            <span v-else-if="linkedFileName" class="px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 font-semibold text-xs flex items-center gap-1.5">
+                                <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i>
+                                Terhubung: {{ linkedFileName }}
+                            </span>
+                            <span v-else class="text-xs text-slate-400 italic">
+                                (Fitur ini didukung di Google Chrome / Edge)
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-col sm:flex-row items-center justify-between gap-3 pt-1">
+                        <div class="flex items-center gap-2 text-xs">
+                            <span class="font-medium text-slate-700 dark:text-slate-300">Status Storage Persisten Browser:</span>
+                            <span class="px-2 py-0.5 rounded text-[11px] font-semibold" :class="isPersistentStorage ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300' : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'">
+                                {{ isPersistentStorage ? 'Persisten / Dikunci Safe' : 'Standar Browser' }}
+                            </span>
+                        </div>
+                        <div class="flex items-center gap-3">
+                            <button v-if="!isPersistentStorage" @click="requestPersistentStorage" class="text-xs text-emerald-600 hover:underline flex items-center gap-1 font-medium">
+                                <i data-lucide="lock" class="w-3 h-3"></i>
+                                Minta Izin Storage Persisten
+                            </button>
+                            <button @click="confirmResetData" class="text-xs text-rose-500 hover:underline flex items-center gap-1 font-medium">
+                                <i data-lucide="rotate-ccw" class="w-3 h-3"></i>
+                                Reset Data Contoh
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Export Controls (No Print) -->
+                <div class="bg-white dark:bg-slate-800 p-5 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm no-print">
+                    <h2 class="font-bold text-base text-slate-900 dark:text-white mb-2 flex items-center gap-2">
+                        <i data-lucide="printer" class="w-5 h-5 text-emerald-600"></i>
+                        Ekspor CSV / Markdown & Cetak Laporan
+                    </h2>
+                    <p class="text-xs text-slate-500 mb-4">Pilih periode rekap yang ingin kamu ekspor ke CSV (Excel), salin ke Markdown, atau cetak langsung ke PDF (mengikuti filter dompet di navbar).</p>
+
+                    <div class="flex flex-wrap items-center gap-3">
+                        <div>
+                            <label class="text-xs font-medium text-slate-500 block mb-1">Periode Export:</label>
+                            <select v-model="exportPeriod" class="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs font-medium focus:outline-none">
+                                <option value="Semua">Semua Transaksi</option>
+                                <option v-for="m in availableMonths" :key="m.value" :value="m.value">Bulan {{ m.label }}</option>
+                            </select>
+                        </div>
+
+                        <div class="flex flex-wrap items-end gap-2 pt-5">
+                            <button @click="downloadCsv" class="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-medium text-xs shadow-sm transition flex items-center gap-2">
+                                <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+                                Unduh CSV (Excel)
+                            </button>
+                            <button @click="copyAsMarkdown" class="px-4 py-2 rounded-xl bg-slate-800 dark:bg-slate-700 hover:bg-slate-900 text-white font-medium text-xs shadow-sm transition flex items-center gap-2">
+                                <i data-lucide="file-code" class="w-4 h-4"></i>
+                                Salin Markdown
+                            </button>
+                            <button @click="triggerPrint" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-xs shadow-md shadow-emerald-600/20 transition flex items-center gap-2">
+                                <i data-lucide="printer" class="w-4 h-4"></i>
+                                Cetak / Simpan PDF
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- PREVIEW CONTAINER (Shown on Screen & Printable) -->
+                <div class="bg-white dark:bg-slate-800 p-6 sm:p-8 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm print-card">
+                    <!-- Print Header -->
+                    <div class="border-b border-slate-200 pb-4 mb-6">
+                        <div class="flex justify-between items-start gap-4">
+                            <div>
+                                <h1 class="text-xl font-bold text-slate-900 dark:text-white">LAPORAN REKAP PEMASUKAN & PENGELUARAN</h1>
+                                <p class="text-xs text-slate-600 dark:text-slate-300 font-medium mt-0.5">
+                                    Dompet / Rekening: {{ activeWalletObj ? `${activeWalletObj.name}${activeWalletObj.type ? ' (' + activeWalletObj.type + ')' : ''}` : 'Semua Dompet & Rekening' }}
+                                </p>
+                                <p class="text-xs text-slate-500">Periode: {{ exportPeriod === 'Semua' ? 'Keseluruhan Transaksi' : getMonthLabel(exportPeriod) }}</p>
+                            </div>
+                            <div class="text-right text-xs text-slate-400">
+                                Dicetak pada: {{ new Date().toLocaleDateString('id-ID') }}
+                            </div>
+                        </div>
+
+                        <!-- Ringkasan Nominal di Laporan -->
+                        <div class="grid grid-cols-3 gap-3 mt-4 pt-3 border-t border-slate-100 dark:border-slate-700 text-xs">
+                            <div>
+                                <span class="text-slate-500 block">Total Pemasukan:</span>
+                                <strong class="text-emerald-600 dark:text-emerald-400 text-sm">+{{ formatCurrency(exportSummary.income) }}</strong>
+                            </div>
+                            <div>
+                                <span class="text-slate-500 block">Total Pengeluaran:</span>
+                                <strong class="text-rose-600 dark:text-rose-400 text-sm">-{{ formatCurrency(exportSummary.expense) }}</strong>
+                            </div>
+                            <div>
+                                <span class="text-slate-500 block">Selisih Bersih:</span>
+                                <strong class="text-slate-900 dark:text-white text-sm">{{ exportSummary.net >= 0 ? '+' : '' }}{{ formatCurrency(exportSummary.net) }}</strong>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Monthly Evaluation in Print Preview if month selected -->
+                    <div v-if="exportPeriod !== 'Semua' && getEvaluationForPrint(exportPeriod)" class="mb-6 p-4 rounded-xl bg-emerald-50/60 dark:bg-slate-900/60 border border-emerald-100 dark:border-slate-700">
+                        <h3 class="font-bold text-xs text-emerald-800 dark:text-emerald-400 mb-1">EVALUASI KEUANGAN BULANAN:</h3>
+                        <p class="text-xs text-slate-700 dark:text-slate-300 whitespace-pre-line">{{ getEvaluationForPrint(exportPeriod) }}</p>
+                    </div>
+
+                    <!-- Items List -->
+                    <div class="space-y-3">
+                        <div v-if="exportTransactionsList.length === 0" class="text-center py-6 text-xs text-slate-400">
+                            Tidak ada data transaksi untuk filter & periode ini.
+                        </div>
+                        <div v-for="(tx, idx) in exportTransactionsList" :key="tx.id" class="border-b border-slate-100 dark:border-slate-700/60 pb-3 last:border-0 flex items-start justify-between gap-4">
+                            <div>
+                                <div class="flex flex-wrap items-center gap-2 text-xs mb-1">
+                                    <span class="font-semibold text-slate-500">#{{ idx + 1 }}</span>
+                                    <span class="font-semibold text-emerald-600 dark:text-emerald-400">[{{ getWalletName(tx.walletId) }}]</span>
+                                    <span class="text-slate-500">• {{ tx.category }} ({{ tx.priority }})</span>
+                                    <span class="text-slate-400">• {{ formatDate(tx.date) }}</span>
+                                </div>
+                                <h4 class="font-bold text-sm text-slate-900 dark:text-white">{{ tx.title }}</h4>
+                                <p v-if="tx.note" class="text-xs text-slate-600 dark:text-slate-300 whitespace-pre-line leading-relaxed mt-0.5">{{ tx.note }}</p>
+                            </div>
+                            <div class="font-bold text-sm shrink-0" :class="tx.type === 'income' ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'">
+                                {{ tx.type === 'income' ? '+' : '-' }}{{ formatCurrency(tx.amount) }}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </main>
+
+        <!-- Footer -->
+        <footer class="bg-white dark:bg-slate-800 border-t border-slate-200 dark:border-slate-700 py-4 no-print mt-auto">
+            <div class="max-w-7xl mx-auto px-4 text-center text-xs text-slate-400 dark:text-slate-500">
+                Rekap Keuangan Harian & Bulanan • Multi-Wallet Cashflow Tracker • Tersimpan secara lokal di browser kamu
+            </div>
+        </footer>
+
+    </div>
+
+    <!-- VUE 3 APPLICATION LOGIC -->
+    <script>
+        const { createApp, ref, computed, watch, onMounted, nextTick } = Vue;
+
+        // INDEXEDDB MANAGER FOR RELIABLE RESILIENT STORAGE
+        const DB_NAME = 'RekapKeuanganDB';
+        const DB_VERSION = 1;
+
+        const initIDB = () => {
+            return new Promise((resolve) => {
+                if (!window.indexedDB) { resolve(null); return; }
+                const req = indexedDB.open(DB_NAME, DB_VERSION);
+                req.onupgradeneeded = (e) => {
+                    const db = e.target.result;
+                    if (!db.objectStoreNames.contains('store')) {
+                        db.createObjectStore('store');
+                    }
+                };
+                req.onsuccess = () => resolve(req.result);
+                req.onerror = () => resolve(null);
+            });
+        };
+
+        const saveToIDB = async (key, val) => {
+            try {
+                const db = await initIDB();
+                if (!db) return;
+                const tx = db.transaction('store', 'readwrite');
+                tx.objectStore('store').put(JSON.parse(JSON.stringify(val)), key);
+            } catch (err) {
+                console.warn('IDB write error:', err);
+            }
+        };
+
+        const readFromIDB = async (key) => {
+            try {
+                const db = await initIDB();
+                if (!db) return null;
+                return new Promise((resolve) => {
+                    const tx = db.transaction('store', 'readonly');
+                    const req = tx.objectStore('store').get(key);
+                    req.onsuccess = () => resolve(req.result || null);
+                    req.onerror = () => resolve(null);
+                });
+            } catch (err) {
+                return null;
+            }
+        };
+
+        createApp({
+            setup() {
+                // Default Wallets / Accounts
+                const defaultWallets = [
+                    {
+                        id: 'wallet_bank',
+                        name: 'Rekening Utama (Bank)',
+                        type: 'Rekening Gaji & Tabungan',
+                        initialBalance: 0,
+                        color: 'emerald',
+                        isPrimary: true
+                    },
+                    {
+                        id: 'wallet_bank_secondary',
+                        name: 'Rekening Kedua',
+                        type: 'Tabungan / Rekening Cadangan',
+                        initialBalance: 0,
+                        color: 'indigo',
+                        isPrimary: false
+                    },
+                    {
+                        id: 'wallet_ewallet',
+                        name: 'E-Wallet (DANA / GoPay)',
+                        type: 'Transaksi Harian & QRIS',
+                        initialBalance: 0,
+                        color: 'blue',
+                        isPrimary: false
+                    },
+                    {
+                        id: 'wallet_emoney',
+                        name: 'E-Money',
+                        type: 'Flazz / E-Money / TapCash',
+                        initialBalance: 0,
+                        color: 'purple',
+                        isPrimary: false
+                    },
+                    {
+                        id: 'wallet_cash',
+                        name: 'Dompet Tunai',
+                        type: 'Uang Cash',
+                        initialBalance: 0,
+                        color: 'amber',
+                        isPrimary: false
+                    }
+                ];
+
+                const walletColorOptions = [
+                    { id: 'emerald', dotClass: 'bg-emerald-500', badgeClass: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300' },
+                    { id: 'blue', dotClass: 'bg-blue-500', badgeClass: 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300' },
+                    { id: 'amber', dotClass: 'bg-amber-500', badgeClass: 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300' },
+                    { id: 'indigo', dotClass: 'bg-indigo-500', badgeClass: 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300' },
+                    { id: 'purple', dotClass: 'bg-purple-500', badgeClass: 'bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-300' },
+                    { id: 'rose', dotClass: 'bg-rose-500', badgeClass: 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300' }
+                ];
+
+                const expenseCategories = [
+                    'Makan & Minum',
+                    'Kost & Tagihan',
+                    'Transfer Keluarga / Orang Tua',
+                    'Transfer Lainnya',
+                    'Transportasi & Bensin',
+                    'Belanja Harian',
+                    'Hiburan & Kopi',
+                    'Kesehatan',
+                    'Investasi / Tabungan',
+                    'Lainnya (Keluar)'
+                ];
+
+                const incomeCategories = [
+                    'Gaji Utama',
+                    'Bonus / Lembur',
+                    'Freelance / Proyek',
+                    'Hasil Investasi',
+                    'Transfer Masuk / Refund',
+                    'Lainnya (Masuk)'
+                ];
+
+                const quickAmounts = [15000, 25000, 50000, 100000, 250000, 500000];
+
+                // Initial Sample Transactions
+                const defaultTransactions = [
+                    {
+                        id: 'sample_tx_1',
+                        isSample: true,
+                        walletId: 'wallet_bank',
+                        type: 'income',
+                        amount: 7500000,
+                        date: '2026-11-25',
+                        title: 'Gaji Bulanan November',
+                        category: 'Gaji Utama',
+                        priority: 'Penting / Besar',
+                        note: 'Transfer payroll bulanan masuk ke rekening utama.'
+                    },
+                    {
+                        id: 'sample_tx_2',
+                        isSample: true,
+                        walletId: 'wallet_bank',
+                        type: 'expense',
+                        amount: 1500000,
+                        date: '2026-11-26',
+                        title: 'Bayar Sewa Kost & Listrik',
+                        category: 'Kost & Tagihan',
+                        priority: 'Kebutuhan Pokok',
+                        note: 'Pembayaran kost bulanan termasuk token listrik dan WiFi.'
+                    },
+                    {
+                        id: 'sample_tx_3',
+                        isSample: true,
+                        walletId: 'wallet_ewallet',
+                        type: 'expense',
+                        amount: 45000,
+                        date: '2026-11-27',
+                        title: 'Makan Siang & Kopi Susu',
+                        category: 'Makan & Minum',
+                        priority: 'Kebutuhan Pokok',
+                        note: 'Bayar via QRIS di warteg & kedai kopi dekat kantor.'
+                    }
+                ];
+
+                // State Variables
+                const wallets = ref([]);
+                const activeWalletId = ref('all');
+                const showWalletModal = ref(false);
+                const editingWalletId = ref(null);
+                const walletForm = ref({
+                    name: '',
+                    type: '',
+                    initialBalance: 0,
+                    color: 'blue',
+                    isPrimary: false
+                });
+
+                const transactions = ref([]);
+                const monthlyEvaluations = ref({});
+                const activeTab = ref('harian');
+                const isDarkMode = ref(false);
+                const searchQuery = ref('');
+                const filterType = ref('Semua');
+                const filterCategory = ref('Semua');
+                const filterMonthYear = ref('Semua');
+                const filterDate = ref('');
+                const selectedMonthlyPeriod = ref(new Date().toISOString().substring(0, 7));
+                const exportPeriod = ref('Semua');
+                const isEditing = ref(false);
+                const editingId = ref(null);
+                const restoreMode = ref('merge');
+                const fileInput = ref(null);
+
+                // Storage & Resilience State
+                const isPersistentStorage = ref(false);
+                const isFileApiSupported = ref(typeof window.showSaveFilePicker === 'function');
+                const linkedFileHandle = ref(null);
+                const linkedFileName = ref('');
+
+                // Toast Notification state
+                const toast = ref({ show: false, message: '' });
+
+                const triggerToast = (msg) => {
+                    toast.value.message = msg;
+                    toast.value.show = true;
+                    setTimeout(() => { toast.value.show = false; }, 3500);
+                };
+
+                // Form State
+                const form = ref({
+                    walletId: 'wallet_bank',
+                    type: 'expense',
+                    amount: '',
+                    date: new Date().toISOString().split('T')[0],
+                    category: 'Makan & Minum',
+                    title: '',
+                    priority: 'Kebutuhan Pokok',
+                    note: ''
+                });
+
+                const currentFormCategories = computed(() => {
+                    return form.value.type === 'income' ? incomeCategories : expenseCategories;
+                });
+
+                const allCategoriesList = computed(() => {
+                    return [...expenseCategories, ...incomeCategories];
+                });
+
+                const setTransactionType = (type) => {
+                    form.value.type = type;
+                    form.value.category = type === 'income' ? incomeCategories[0] : expenseCategories[0];
+                    nextTick(() => lucide.createIcons());
+                };
+
+                // Sync form default walletId when switching activeWalletId
+                watch(activeWalletId, (newVal) => {
+                    if (!isEditing.value) {
+                        if (newVal !== 'all') {
+                            form.value.walletId = newVal;
+                        } else {
+                            const primary = wallets.value.find(w => w.isPrimary) || wallets.value[0];
+                            if (primary) form.value.walletId = primary.id;
+                        }
+                    }
+                    localStorage.setItem('keuangan_active_wallet', newVal);
+                    nextTick(() => lucide.createIcons());
+                });
+
+                // Load Data from IndexedDB + localStorage Dual Layer
+                const loadStoredData = async () => {
+                    const idbWallets = await readFromIDB('keuangan_wallets');
+                    let loadedWallets = defaultWallets;
+                    if (idbWallets && idbWallets.length > 0) {
+                        loadedWallets = idbWallets;
+                    } else {
+                        const savedWallets = localStorage.getItem('keuangan_wallets_v1');
+                        if (savedWallets) {
+                            try { loadedWallets = JSON.parse(savedWallets); } catch(e) { loadedWallets = defaultWallets; }
+                        }
+                    }
+
+                    const requiredExtraWallets = defaultWallets.filter(
+                        dw => dw.id === 'wallet_emoney' || dw.id === 'wallet_bank_secondary'
+                    );
+                    requiredExtraWallets.forEach(extra => {
+                        if (!loadedWallets.some(w => w.id === extra.id)) {
+                            loadedWallets.push({ ...extra });
+                        }
+                    });
+                    wallets.value = loadedWallets;
+
+                    const idbTx = await readFromIDB('keuangan_transactions');
+                    let loadedTx = [];
+                    if (idbTx && idbTx.length > 0) {
+                        loadedTx = idbTx;
+                    } else {
+                        const savedTx = localStorage.getItem('keuangan_transactions_v1');
+                        if (savedTx) {
+                            try { loadedTx = JSON.parse(savedTx); } catch(e) { loadedTx = defaultTransactions; }
+                        } else {
+                            loadedTx = defaultTransactions;
+                        }
+                    }
+
+                    const fallbackWalletId = wallets.value[0]?.id || 'wallet_bank';
+                    transactions.value = loadedTx.map(t => ({
+                        ...t,
+                        walletId: t.walletId || fallbackWalletId,
+                        amount: Number(t.amount) || 0
+                    }));
+
+                    const savedActiveWallet = localStorage.getItem('keuangan_active_wallet');
+                    if (savedActiveWallet && (savedActiveWallet === 'all' || wallets.value.some(w => w.id === savedActiveWallet))) {
+                        activeWalletId.value = savedActiveWallet;
+                    } else {
+                        activeWalletId.value = 'all';
+                    }
+
+                    if (activeWalletId.value !== 'all') {
+                        form.value.walletId = activeWalletId.value;
+                    } else {
+                        const primary = wallets.value.find(w => w.isPrimary) || wallets.value[0];
+                        if (primary) form.value.walletId = primary.id;
+                    }
+
+                    const idbEvals = await readFromIDB('keuangan_evals');
+                    if (idbEvals) {
+                        monthlyEvaluations.value = idbEvals;
+                    } else {
+                        const savedEvals = localStorage.getItem('keuangan_evals_v1');
+                        if (savedEvals) {
+                            try { monthlyEvaluations.value = JSON.parse(savedEvals); } catch(e) { monthlyEvaluations.value = {}; }
+                        }
+                    }
+
+                    const savedTheme = localStorage.getItem('keuangan_theme');
+                    if (savedTheme === 'dark' || (!savedTheme && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+                        isDarkMode.value = true;
+                        document.documentElement.classList.add('dark');
+                    }
+
+                    checkPersistentStorage();
+                };
+
+                // Persist Writes Dual Sync
+                const persistAllData = async () => {
+                    localStorage.setItem('keuangan_wallets_v1', JSON.stringify(wallets.value));
+                    localStorage.setItem('keuangan_transactions_v1', JSON.stringify(transactions.value));
+                    localStorage.setItem('keuangan_evals_v1', JSON.stringify(monthlyEvaluations.value));
+
+                    await saveToIDB('keuangan_wallets', wallets.value);
+                    await saveToIDB('keuangan_transactions', transactions.value);
+                    await saveToIDB('keuangan_evals', monthlyEvaluations.value);
+
+                    if (linkedFileHandle.value) {
+                        try {
+                            const writable = await linkedFileHandle.value.createWritable();
+                            const backupPayload = {
+                                version: 1,
+                                exportedAt: new Date().toISOString(),
+                                wallets: wallets.value,
+                                transactions: transactions.value,
+                                monthlyEvaluations: monthlyEvaluations.value
+                            };
+                            await writable.write(JSON.stringify(backupPayload, null, 2));
+                            await writable.close();
+                        } catch (e) {
+                            console.warn('File system write error:', e);
+                        }
+                    }
+                };
+
+                watch([wallets, transactions, monthlyEvaluations], () => { persistAllData(); }, { deep: true });
+
+                // Wallet Management Functions
+                const openWalletModal = () => {
+                    resetWalletForm();
+                    showWalletModal.value = true;
+                    nextTick(() => lucide.createIcons());
+                };
+
+                const closeWalletModal = () => {
+                    showWalletModal.value = false;
+                    resetWalletForm();
+                };
+
+                const resetWalletForm = () => {
+                    editingWalletId.value = null;
+                    walletForm.value = {
+                        name: '',
+                        type: '',
+                        initialBalance: 0,
+                        color: 'blue',
+                        isPrimary: false
+                    };
+                };
+
+                const saveWallet = () => {
+                    if (!walletForm.value.name.trim()) return;
+
+                    if (walletForm.value.isPrimary) {
+                        wallets.value.forEach(w => { w.isPrimary = false; });
+                    }
+
+                    if (editingWalletId.value) {
+                        const idx = wallets.value.findIndex(w => w.id === editingWalletId.value);
+                        if (idx !== -1) {
+                            wallets.value[idx] = {
+                                ...walletForm.value,
+                                initialBalance: Number(walletForm.value.initialBalance) || 0,
+                                id: editingWalletId.value
+                            };
+                            triggerToast('Data dompet diperbarui!');
+                        }
+                    } else {
+                        const newWalletId = 'wallet_' + Date.now();
+                        wallets.value.push({
+                            ...walletForm.value,
+                            initialBalance: Number(walletForm.value.initialBalance) || 0,
+                            id: newWalletId
+                        });
+                        activeWalletId.value = newWalletId;
+                        triggerToast(`Dompet "${walletForm.value.name}" ditambahkan!`);
+                    }
+                    resetWalletForm();
+                    nextTick(() => lucide.createIcons());
+                };
+
+                const editWallet = (w) => {
+                    editingWalletId.value = w.id;
+                    walletForm.value = { ...w };
+                };
+
+                const deleteWallet = (id) => {
+                    if (wallets.value.length <= 1) return;
+                    const count = getWalletTxCount(id);
+                    const msg = count > 0
+                        ? `Terdapat ${count} transaksi di dompet ini. Hapus dompet? (Transaksi akan dipindahkan ke dompet pertama)`
+                        : 'Hapus dompet ini dari daftar?';
+                    if (!confirm(msg)) return;
+
+                    const remaining = wallets.value.filter(w => w.id !== id);
+                    const targetFallbackId = remaining[0].id;
+
+                    transactions.value.forEach(t => {
+                        if (t.walletId === id) t.walletId = targetFallbackId;
+                    });
+
+                    wallets.value = remaining;
+                    if (activeWalletId.value === id) {
+                        activeWalletId.value = 'all';
+                    }
+                    triggerToast('Dompet dihapus');
+                };
+
+                const selectWalletAndClose = (id) => {
+                    activeWalletId.value = id;
+                    closeWalletModal();
+                };
+
+                const getWalletTxCount = (walletId) => {
+                    return transactions.value.filter(t => t.walletId === walletId).length;
+                };
+
+                const getWalletBalance = (walletId) => {
+                    const w = wallets.value.find(item => item.id === walletId);
+                    const initBal = w ? (Number(w.initialBalance) || 0) : 0;
+                    const delta = transactions.value
+                        .filter(t => t.walletId === walletId)
+                        .reduce((acc, t) => acc + (t.type === 'income' ? Number(t.amount) : -Number(t.amount)), 0);
+                    return initBal + delta;
+                };
+
+                const getWalletName = (walletId) => {
+                    const found = wallets.value.find(w => w.id === walletId);
+                    return found ? found.name : 'Umum';
+                };
+
+                const getWalletColorObj = (colorId) => {
+                    return walletColorOptions.find(c => c.id === colorId) || walletColorOptions[0];
+                };
+
+                const getWalletBadgeStyle = (walletId) => {
+                    const found = wallets.value.find(w => w.id === walletId);
+                    return getWalletColorObj(found ? found.color : 'emerald').badgeClass;
+                };
+
+                const activeWalletObj = computed(() => {
+                    if (activeWalletId.value === 'all') return null;
+                    return wallets.value.find(w => w.id === activeWalletId.value) || null;
+                });
+
+                const activeWalletColorDot = computed(() => {
+                    if (!activeWalletObj.value) return 'bg-slate-400';
+                    return getWalletColorObj(activeWalletObj.value.color).dotClass;
+                });
+
+                const activeWalletBadgeClass = computed(() => {
+                    if (!activeWalletObj.value) return 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200';
+                    return getWalletColorObj(activeWalletObj.value.color).badgeClass;
+                });
+
+                // Scoped Transactions by Active Wallet (sorted newest date first)
+                const walletScopedTransactions = computed(() => {
+                    const list = activeWalletId.value === 'all'
+                        ? transactions.value
+                        : transactions.value.filter(t => t.walletId === activeWalletId.value);
+                    return [...list].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+                });
+
+                // Persistent Storage & File Sync
+                const checkPersistentStorage = async () => {
+                    if (navigator.storage && navigator.storage.persisted) {
+                        isPersistentStorage.value = await navigator.storage.persisted();
+                    }
+                };
+
+                const requestPersistentStorage = async () => {
+                    if (navigator.storage && navigator.storage.persist) {
+                        const granted = await navigator.storage.persist();
+                        isPersistentStorage.value = granted;
+                        triggerToast(granted
+                            ? 'Storage Persisten disetujui! Data keuangan aman.'
+                            : 'Browser menggunakan mode storage standar.');
+                    }
+                };
+
+                const connectLocalDiskFile = async () => {
+                    try {
+                        const handle = await window.showSaveFilePicker({
+                            suggestedName: 'rekap-keuangan-pribadi.json',
+                            types: [{
+                                description: 'JSON File',
+                                accept: { 'application/json': ['.json'] },
+                            }],
+                        });
+                        linkedFileHandle.value = handle;
+                        linkedFileName.value = handle.name;
+                        await persistAllData();
+                        triggerToast(`Terhubung ke file lokal: ${handle.name}`);
+                    } catch (err) {}
+                };
+
+                // JSON Backup Download
+                const downloadJsonBackup = () => {
+                    const dataStr = JSON.stringify({
+                        version: 1,
+                        exportedAt: new Date().toISOString(),
+                        wallets: wallets.value,
+                        transactions: transactions.value,
+                        monthlyEvaluations: monthlyEvaluations.value
+                    }, null, 2);
+
+                    const blob = new Blob([dataStr], { type: 'application/json' });
+                    const url = URL.createObjectURL(blob);
+                    const link = document.createElement('a');
+                    const dateTag = new Date().toISOString().split('T')[0];
+                    link.href = url;
+                    link.download = `rekap-keuangan-backup-${dateTag}.json`;
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                    URL.revokeObjectURL(url);
+
+                    triggerToast('File backup JSON berhasil diunduh!');
+                };
+
+                // JSON Restore Upload
+                const handleFileUpload = (e) => {
+                    const file = e.target.files[0];
+                    if (!file) return;
+
+                    const reader = new FileReader();
+                    reader.onload = async (evt) => {
+                        try {
+                            const rawText = (evt.target.result || '').replace(/^\uFEFF/, '').trim();
+                            const parsed = JSON.parse(rawText);
+
+                            let importedTx = [];
+                            let importedWallets = [];
+                            let importedEvals = {};
+
+                            if (Array.isArray(parsed)) {
+                                importedTx = parsed;
+                            } else if (parsed && typeof parsed === 'object') {
+                                importedTx = Array.isArray(parsed.transactions) ? parsed.transactions : [];
+                                importedWallets = Array.isArray(parsed.wallets) ? parsed.wallets : [];
+                                importedEvals = parsed.monthlyEvaluations || {};
+                            }
+
+                            if (!Array.isArray(importedTx) || importedTx.length === 0) {
+                                alert('File JSON terbaca, tetapi tidak ditemukan array transaksi di dalamnya.');
+                                return;
+                            }
+
+                            const fallbackWalletId = wallets.value[0]?.id || 'wallet_bank';
+                            const normalizedTx = importedTx.map((t, idx) => ({
+                                id: String(t.id || `tx_imp_${Date.now()}_${idx}`),
+                                walletId: t.walletId || fallbackWalletId,
+                                type: t.type === 'income' ? 'income' : 'expense',
+                                amount: Number(t.amount) || 0,
+                                date: t.date || new Date().toISOString().split('T')[0],
+                                title: t.title || 'Tanpa Judul',
+                                category: t.category || (t.type === 'income' ? 'Gaji Utama' : 'Lainnya (Keluar)'),
+                                priority: t.priority || 'Kebutuhan Pokok',
+                                note: t.note || ''
+                            }));
+
+                            if (restoreMode.value === 'replace') {
+                                if (importedWallets.length > 0) wallets.value = importedWallets;
+                                transactions.value = normalizedTx;
+                                monthlyEvaluations.value = importedEvals;
+                            } else {
+                                const currentOnlyHasSamples = transactions.value.length > 0 && transactions.value.every(t => t.isSample || String(t.id).startsWith('sample_'));
+                                if (currentOnlyHasSamples) {
+                                    if (importedWallets.length > 0) wallets.value = importedWallets;
+                                    transactions.value = normalizedTx;
+                                    monthlyEvaluations.value = { ...importedEvals };
+                                } else {
+                                    if (importedWallets.length > 0) {
+                                        const existingWalletIds = new Set(wallets.value.map(w => w.id));
+                                        const newWallets = importedWallets.filter(w => !existingWalletIds.has(w.id));
+                                        wallets.value = [...wallets.value, ...newWallets];
+                                    }
+
+                                    const existingIds = new Set(transactions.value.map(t => String(t.id)));
+                                    const added = normalizedTx.filter(t => !existingIds.has(String(t.id)));
+                                    transactions.value = [...added, ...transactions.value];
+                                    monthlyEvaluations.value = { ...monthlyEvaluations.value, ...importedEvals };
+                                }
+                            }
+
+                            searchQuery.value = '';
+                            filterType.value = 'Semua';
+                            filterCategory.value = 'Semua';
+                            filterMonthYear.value = 'Semua';
+                            filterDate.value = '';
+                            activeWalletId.value = 'all';
+
+                            await persistAllData();
+                            triggerToast(`Berhasil memulihkan ${normalizedTx.length} transaksi dari backup!`);
+                        } catch (err) {
+                            alert('Gagal membaca file JSON: ' + err.message);
+                        }
+                    };
+                    reader.readAsText(file);
+                    e.target.value = '';
+                };
+
+                // Toggle Dark Mode
+                const toggleDarkMode = () => {
+                    isDarkMode.value = !isDarkMode.value;
+                    if (isDarkMode.value) {
+                        document.documentElement.classList.add('dark');
+                        localStorage.setItem('keuangan_theme', 'dark');
+                    } else {
+                        document.documentElement.classList.remove('dark');
+                        localStorage.setItem('keuangan_theme', 'light');
+                    }
+                    nextTick(() => lucide.createIcons());
+                };
+
+                // Form Submission
+                const saveTransaction = () => {
+                    const numericAmount = Number(form.value.amount);
+                    if (!numericAmount || numericAmount <= 0) return;
+
+                    if (isEditing.value && editingId.value) {
+                        const index = transactions.value.findIndex(t => t.id === editingId.value);
+                        if (index !== -1) {
+                            transactions.value[index] = {
+                                ...form.value,
+                                amount: numericAmount,
+                                id: editingId.value,
+                                isSample: false
+                            };
+                            triggerToast('Transaksi berhasil diperbarui!');
+                        }
+                    } else {
+                        const newId = Date.now().toString();
+                        transactions.value.unshift({
+                            ...form.value,
+                            amount: numericAmount,
+                            id: newId,
+                            isSample: false
+                        });
+                        triggerToast(form.value.type === 'income' ? 'Pemasukan berhasil dicatat!' : 'Pengeluaran berhasil dicatat!');
+                    }
+                    resetForm();
+                };
+
+                const editTransaction = (tx) => {
+                    isEditing.value = true;
+                    editingId.value = tx.id;
+                    form.value = { ...tx };
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                };
+
+                const cancelEdit = () => { resetForm(); };
+
+                const resetForm = () => {
+                    isEditing.value = false;
+                    editingId.value = null;
+                    const defaultWallet = activeWalletId.value !== 'all'
+                        ? activeWalletId.value
+                        : (wallets.value.find(w => w.isPrimary)?.id || wallets.value[0]?.id || 'wallet_bank');
+
+                    form.value = {
+                        walletId: defaultWallet,
+                        type: 'expense',
+                        amount: '',
+                        date: new Date().toISOString().split('T')[0],
+                        category: expenseCategories[0],
+                        title: '',
+                        priority: 'Kebutuhan Pokok',
+                        note: ''
+                    };
+                };
+
+                const deleteTransaction = (id) => {
+                    transactions.value = transactions.value.filter(t => t.id !== id);
+                    triggerToast('Transaksi telah dihapus');
+                };
+
+                const confirmResetData = () => {
+                    if (confirm('Apakah Anda yakin ingin mengembalikan contoh data awal? Transaksi saat ini akan diganti.')) {
+                        wallets.value = JSON.parse(JSON.stringify(defaultWallets));
+                        transactions.value = JSON.parse(JSON.stringify(defaultTransactions));
+                        monthlyEvaluations.value = {};
+                        activeWalletId.value = 'all';
+                        triggerToast('Data contoh berhasil di-reset');
+                    }
+                };
+
+                // Per-Wallet Monthly Evaluation Key
+                const evalStorageKey = computed(() => {
+                    return `${activeWalletId.value}::${selectedMonthlyPeriod.value}`;
+                });
+
+                const currentEvaluationText = computed({
+                    get() {
+                        if (monthlyEvaluations.value[evalStorageKey.value] !== undefined) {
+                            return monthlyEvaluations.value[evalStorageKey.value];
+                        }
+                        return monthlyEvaluations.value[selectedMonthlyPeriod.value] || '';
+                    },
+                    set(val) {
+                        monthlyEvaluations.value[evalStorageKey.value] = val;
+                    }
+                });
+
+                const getEvaluationForPrint = (period) => {
+                    const scopedKey = `${activeWalletId.value}::${period}`;
+                    return monthlyEvaluations.value[scopedKey] || monthlyEvaluations.value[period] || '';
+                };
+
+                const saveMonthlyEvaluation = () => {
+                    persistAllData();
+                    triggerToast('Evaluasi keuangan bulanan tersimpan!');
+                };
+
+                // Computed Labels & Statuses
+                const storageStatusLabel = computed(() => {
+                    if (linkedFileName.value) return `File PC: ${linkedFileName.value}`;
+                    if (isPersistentStorage.value) return 'Storage Persisten (Aman)';
+                    return 'IndexedDB + LocalSync';
+                });
+
+                const storageStatusTooltip = computed(() => {
+                    return 'Data keuangan tersimpan otomatis di IndexedDB & localStorage browser.';
+                });
+
+                const availableMonths = computed(() => {
+                    const monthsSet = new Set();
+                    walletScopedTransactions.value.forEach(t => {
+                        if (t.date) monthsSet.add(t.date.substring(0, 7));
+                    });
+                    
+                    const curMonth = new Date().toISOString().substring(0, 7);
+                    monthsSet.add(curMonth);
+
+                    return Array.from(monthsSet).sort().reverse().map(m => {
+                        const [year, month] = m.split('-');
+                        const monthNames = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+                        return {
+                            value: m,
+                            label: `${monthNames[parseInt(month, 10) - 1]} ${year}`
+                        };
+                    });
+                });
+
+                const currentMonthLabel = computed(() => {
+                    const nowStr = new Date().toISOString().substring(0, 7);
+                    const found = availableMonths.value.find(m => m.value === nowStr);
+                    return found ? found.label : nowStr;
+                });
+
+                const getMonthLabel = (mVal) => {
+                    const found = availableMonths.value.find(m => m.value === mVal);
+                    return found ? found.label : mVal;
+                };
+
+                const setFilterToday = () => {
+                    const now = new Date();
+                    const yyyy = now.getFullYear();
+                    const mm = String(now.getMonth() + 1).padStart(2, '0');
+                    const dd = String(now.getDate()).padStart(2, '0');
+                    filterDate.value = `${yyyy}-${mm}-${dd}`;
+                    filterMonthYear.value = 'Semua';
+                };
+
+                // Filtered Transactions
+                const filteredTransactions = computed(() => {
+                    return walletScopedTransactions.value.filter(t => {
+                        const q = searchQuery.value.toLowerCase();
+                        const matchesSearch = t.title.toLowerCase().includes(q) || 
+                                              (t.note && t.note.toLowerCase().includes(q)) ||
+                                              t.category.toLowerCase().includes(q);
+                        const matchesType = filterType.value === 'Semua' || t.type === filterType.value;
+                        const matchesCategory = filterCategory.value === 'Semua' || t.category === filterCategory.value;
+                        const matchesMonth = filterMonthYear.value === 'Semua' || (t.date && t.date.startsWith(filterMonthYear.value));
+                        const matchesDate = !filterDate.value || t.date === filterDate.value;
+
+                        return matchesSearch && matchesType && matchesCategory && matchesMonth && matchesDate;
+                    });
+                });
+
+                const filteredSummary = computed(() => {
+                    let income = 0;
+                    let expense = 0;
+                    filteredTransactions.value.forEach(t => {
+                        if (t.type === 'income') income += Number(t.amount) || 0;
+                        else expense += Number(t.amount) || 0;
+                    });
+                    return { income, expense, net: income - expense };
+                });
+
+                // Global Stats (Scoped to active wallet)
+                const stats = computed(() => {
+                    const currentMonth = new Date().toISOString().substring(0, 7);
+                    const thisMonthTx = walletScopedTransactions.value.filter(t => t.date && t.date.startsWith(currentMonth));
+                    
+                    let incomeThisMonth = 0;
+                    let expenseThisMonth = 0;
+                    thisMonthTx.forEach(t => {
+                        if (t.type === 'income') incomeThisMonth += Number(t.amount) || 0;
+                        else expenseThisMonth += Number(t.amount) || 0;
+                    });
+
+                    // Cumulative balance across active wallet(s)
+                    let totalBalance = 0;
+                    if (activeWalletId.value === 'all') {
+                        totalBalance = wallets.value.reduce((sum, w) => sum + getWalletBalance(w.id), 0);
+                    } else {
+                        totalBalance = getWalletBalance(activeWalletId.value);
+                    }
+
+                    return {
+                        incomeThisMonth,
+                        expenseThisMonth,
+                        netThisMonth: incomeThisMonth - expenseThisMonth,
+                        totalBalance
+                    };
+                });
+
+                // Monthly Stats Breakdown (Scoped to active wallet)
+                const monthlyStats = computed(() => {
+                    const targetMonth = selectedMonthlyPeriod.value;
+                    const monthTx = walletScopedTransactions.value.filter(t => t.date && t.date.startsWith(targetMonth));
+
+                    let income = 0;
+                    let expense = 0;
+                    const expenseMap = {};
+                    const incomeMap = {};
+
+                    monthTx.forEach(t => {
+                        const amt = Number(t.amount) || 0;
+                        if (t.type === 'income') {
+                            income += amt;
+                            incomeMap[t.category] = (incomeMap[t.category] || 0) + amt;
+                        } else {
+                            expense += amt;
+                            expenseMap[t.category] = (expenseMap[t.category] || 0) + amt;
+                        }
+                    });
+
+                    const barColors = ['bg-rose-500', 'bg-indigo-500', 'bg-amber-500', 'bg-blue-500', 'bg-purple-500', 'bg-teal-500', 'bg-sky-500', 'bg-emerald-500', 'bg-orange-500', 'bg-slate-500'];
+
+                    const expenseBreakdown = Object.entries(expenseMap)
+                        .sort((a, b) => b[1] - a[1])
+                        .map(([name, amount], idx) => ({
+                            name,
+                            amount,
+                            percent: expense > 0 ? Math.round((amount / expense) * 100) : 0,
+                            colorClass: barColors[idx % barColors.length]
+                        }));
+
+                    const incomeBreakdown = Object.entries(incomeMap)
+                        .sort((a, b) => b[1] - a[1])
+                        .map(([name, amount]) => ({
+                            name,
+                            amount,
+                            percent: income > 0 ? Math.round((amount / income) * 100) : 0
+                        }));
+
+                    const net = income - expense;
+                    const savingRate = income > 0 ? Math.max(0, Math.round((net / income) * 100)) : 0;
+
+                    let summaryText = '';
+                    if (monthTx.length === 0) {
+                        summaryText = 'Belum ada transaksi yang dicatat pada bulan ini.';
+                    } else if (net > 0) {
+                        const topExp = expenseBreakdown[0] ? `${expenseBreakdown[0].name} (${expenseBreakdown[0].percent}%)` : '-';
+                        summaryText = `Arus kas bulan ini surplus sebesar ${formatCurrency(net)} (${savingRate}% dari pemasukan). Pos pengeluaran terbesar adalah ${topExp}.`;
+                    } else if (net < 0) {
+                        summaryText = `Pengeluaran bulan ini melebihi pemasukan sebesar ${formatCurrency(Math.abs(net))}. Periksa kembali pos pengeluaran opsional agar arus kas tetap sehat.`;
+                    } else {
+                        summaryText = `Pemasukan dan pengeluaran bulan ini seimbang (${formatCurrency(income)}).`;
+                    }
+
+                    return {
+                        income,
+                        expense,
+                        net,
+                        savingRate,
+                        expenseBreakdown,
+                        incomeBreakdown,
+                        summaryText
+                    };
+                });
+
+                const monthlyHighlightTransactions = computed(() => {
+                    const targetMonth = selectedMonthlyPeriod.value;
+                    return walletScopedTransactions.value.filter(t => t.date && t.date.startsWith(targetMonth) && t.priority === 'Penting / Besar');
+                });
+
+                // Export Transactions List & Summary
+                const exportTransactionsList = computed(() => {
+                    if (exportPeriod.value === 'Semua') return walletScopedTransactions.value;
+                    return walletScopedTransactions.value.filter(t => t.date && t.date.startsWith(exportPeriod.value));
+                });
+
+                const exportSummary = computed(() => {
+                    let income = 0;
+                    let expense = 0;
+                    exportTransactionsList.value.forEach(t => {
+                        if (t.type === 'income') income += Number(t.amount) || 0;
+                        else expense += Number(t.amount) || 0;
+                    });
+                    return { income, expense, net: income - expense };
+                });
+
+                // Helpers
+                const formatCurrency = (val) => {
+                    const num = Number(val) || 0;
+                    return 'Rp ' + num.toLocaleString('id-ID');
+                };
+
+                const formatShortCurrency = (val) => {
+                    if (val >= 1000000) return (val / 1000000) + ' Jt';
+                    if (val >= 1000) return (val / 1000) + ' rb';
+                    return val;
+                };
+
+                const formatDate = (dateStr) => {
+                    if (!dateStr) return '';
+                    const options = { day: 'numeric', month: 'short', year: 'numeric' };
+                    return new Date(dateStr).toLocaleDateString('id-ID', options);
+                };
+
+                const getCategoryStyle = (category, type) => {
+                    if (type === 'income') {
+                        return 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300';
+                    }
+                    switch (category) {
+                        case 'Makan & Minum': return 'bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300';
+                        case 'Kost & Tagihan': return 'bg-rose-100 text-rose-800 dark:bg-rose-950/80 dark:text-rose-300';
+                        case 'Transportasi & Bensin': return 'bg-blue-100 text-blue-800 dark:bg-blue-950/80 dark:text-blue-300';
+                        case 'Transfer Keluarga / Orang Tua': return 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/80 dark:text-indigo-300';
+                        case 'Transfer Lainnya': return 'bg-sky-100 text-sky-800 dark:bg-sky-950/80 dark:text-sky-300';
+                        case 'Investasi / Tabungan': return 'bg-teal-100 text-teal-800 dark:bg-teal-950/80 dark:text-teal-300';
+                        case 'Hiburan & Kopi': return 'bg-purple-100 text-purple-800 dark:bg-purple-950/80 dark:text-purple-300';
+                        default: return 'bg-slate-100 text-slate-800 dark:bg-slate-700 dark:text-slate-200';
+                    }
+                };
+
+                const getPriorityStyle = (priority) => {
+                    switch (priority) {
+                        case 'Penting / Besar': return 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300';
+                        case 'Kebutuhan Pokok': return 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-400';
+                        case 'Keinginan / Opsional': return 'bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300';
+                        default: return 'bg-slate-100 text-slate-600';
+                    }
+                };
+
+                const copyTransactionText = (tx) => {
+                    const sign = tx.type === 'income' ? '+' : '-';
+                    const text = `[${getWalletName(tx.walletId)}] [${formatDate(tx.date)}] ${tx.title} (${sign}${formatCurrency(tx.amount)})\nKategori: ${tx.category} | Sifat: ${tx.priority}${tx.note ? '\nCatatan: ' + tx.note : ''}`;
+                    navigator.clipboard?.writeText(text);
+                    triggerToast('Detail transaksi disalin!');
+                };
+
+                const downloadCsv = () => {
+                    const headers = ['Tanggal', 'Dompet', 'Jenis', 'Kategori', 'Judul', 'Nominal', 'Prioritas', 'Catatan'];
+                    const rows = exportTransactionsList.value.map(t => [
+                        t.date,
+                        `"${getWalletName(t.walletId).replace(/"/g, '""')}"`,
+                        t.type === 'income' ? 'Pemasukan' : 'Pengeluaran',
+                        `"${t.category.replace(/"/g, '""')}"`,
+                        `"${t.title.replace(/"/g, '""')}"`,
+                        t.type === 'income' ? t.amount : -t.amount,
+                        `"${t.priority}"`,
+                        `"${(t.note || '').replace(/"/g, '""').replace(/\n/g, ' ')}"`
+                    ]);
+                    const csvContent = '\uFEFF' + [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+                    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+                    const url = URL.createObjectURL(blob);
+                    const link = document.createElement('a');
+                    link.href = url;
+                    link.download = `rekap-keuangan-${exportPeriod.value}.csv`;
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                    URL.revokeObjectURL(url);
+                    triggerToast('File CSV berhasil diunduh!');
+                };
+
+                const copyAsMarkdown = () => {
+                    const walletTitle = activeWalletObj.value ? activeWalletObj.value.name : 'Semua Dompet & Rekening';
+                    let md = `# LAPORAN REKAP PEMASUKAN & PENGELUARAN\n`;
+                    md += `Dompet: ${walletTitle}\n`;
+                    md += `Periode: ${exportPeriod.value === 'Semua' ? 'Semua Transaksi' : getMonthLabel(exportPeriod.value)}\n\n`;
+                    md += `- **Total Pemasukan**: +${formatCurrency(exportSummary.value.income)}\n`;
+                    md += `- **Total Pengeluaran**: -${formatCurrency(exportSummary.value.expense)}\n`;
+                    md += `- **Selisih Bersih**: ${exportSummary.value.net >= 0 ? '+' : ''}${formatCurrency(exportSummary.value.net)}\n\n`;
+
+                    if (exportPeriod.value !== 'Semua' && getEvaluationForPrint(exportPeriod.value)) {
+                        md += `## Evaluasi Keuangan Bulanan\n${getEvaluationForPrint(exportPeriod.value)}\n\n---\n\n`;
+                    }
+
+                    exportTransactionsList.value.forEach((t, i) => {
+                        const sign = t.type === 'income' ? '+' : '-';
+                        md += `### ${i + 1}. ${t.title} (${sign}${formatCurrency(t.amount)})\n`;
+                        md += `- **Dompet**: ${getWalletName(t.walletId)}\n`;
+                        md += `- **Tanggal**: ${formatDate(t.date)}\n`;
+                        md += `- **Kategori**: ${t.category} (${t.priority})\n`;
+                        if (t.note) md += `- **Catatan**: ${t.note}\n`;
+                        md += `\n---\n\n`;
+                    });
+
+                    navigator.clipboard?.writeText(md);
+                    triggerToast('Format Markdown berhasil disalin!');
+                };
+
+                const triggerPrint = () => {
+                    window.print();
+                };
+
+                onMounted(() => {
+                    loadStoredData();
+                    nextTick(() => {
+                        lucide.createIcons();
+                    });
+                });
+
+                watch([activeTab, filteredTransactions, monthlyStats, showWalletModal, filterDate], () => {
+                    nextTick(() => {
+                        lucide.createIcons();
+                    });
+                });
+
+                return {
+                    wallets,
+                    activeWalletId,
+                    activeWalletObj,
+                    activeWalletColorDot,
+                    activeWalletBadgeClass,
+                    showWalletModal,
+                    openWalletModal,
+                    closeWalletModal,
+                    walletForm,
+                    walletColorOptions,
+                    editingWalletId,
+                    saveWallet,
+                    editWallet,
+                    deleteWallet,
+                    resetWalletForm,
+                    selectWalletAndClose,
+                    getWalletTxCount,
+                    getWalletBalance,
+                    getWalletName,
+                    getWalletColorObj,
+                    getWalletBadgeStyle,
+
+                    transactions,
+                    monthlyEvaluations,
+                    currentEvaluationText,
+                    getEvaluationForPrint,
+                    activeTab,
+                    isDarkMode,
+                    toggleDarkMode,
+                    searchQuery,
+                    filterType,
+                    filterCategory,
+                    filterMonthYear,
+                    filterDate,
+                    setFilterToday,
+                    selectedMonthlyPeriod,
+                    exportPeriod,
+                    form,
+                    currentFormCategories,
+                    allCategoriesList,
+                    quickAmounts,
+                    setTransactionType,
+                    isEditing,
+                    saveTransaction,
+                    editTransaction,
+                    cancelEdit,
+                    deleteTransaction,
+                    confirmResetData,
+                    saveMonthlyEvaluation,
+                    availableMonths,
+                    currentMonthLabel,
+                    getMonthLabel,
+                    filteredTransactions,
+                    filteredSummary,
+                    stats,
+                    monthlyStats,
+                    monthlyHighlightTransactions,
+                    exportTransactionsList,
+                    exportSummary,
+                    formatCurrency,
+                    formatShortCurrency,
+                    formatDate,
+                    getCategoryStyle,
+                    getPriorityStyle,
+                    copyTransactionText,
+                    downloadCsv,
+                    copyAsMarkdown,
+                    triggerPrint,
+                    toast,
+
+                    isPersistentStorage,
+                    requestPersistentStorage,
+                    storageStatusLabel,
+                    storageStatusTooltip,
+                    downloadJsonBackup,
+                    handleFileUpload,
+                    restoreMode,
+                    fileInput,
+                    isFileApiSupported,
+                    connectLocalDiskFile,
+                    linkedFileName
+                };
+            }
+        }).mount('#app');
+    </script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+Update Index.html
+localStorage.removeItem('rekap_companies_v1');
+indexedDB.deleteDatabase('RekapTeknisDB');
+location.reload();
+
+Update Money.html
+localStorage.clear();
+indexedDB.databases().then(dbs => {
+  dbs.forEach(db => indexedDB.deleteDatabase(db.name));
+});
+setTimeout(() => location.reload(), 300);
